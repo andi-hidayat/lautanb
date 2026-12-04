@@ -19,7 +19,7 @@
         return `${map.year}-${map.month}-${map.day} ${map.hour}:${map.minute}:${map.second}`;
     }
 
-    function createClockComponent() {
+    function createClockComponent(statePath = 'data.needed_at') {
         return {
             timer: null,
 
@@ -34,7 +34,7 @@
 
                 try {
                     if (this.$wire && typeof this.$wire.set === 'function') {
-                        this.$wire.set('data.needed_at', val, false);
+                        this.$wire.set(statePath, val, false);
                     } else if (window.Livewire && typeof window.Livewire.find === 'function') {
                         const root = input.closest('[wire\\:id]');
                         if (root) {
@@ -42,7 +42,7 @@
                             if (id) {
                                 const comp = window.Livewire.find(id);
                                 if (comp && typeof comp.set === 'function') {
-                                    comp.set('data.needed_at', val, false);
+                                    comp.set(statePath, val, false);
                                 }
                             }
                         }

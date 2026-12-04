@@ -7,58 +7,96 @@ use Filament\Support\Contracts\HasLabel;
 
 enum PurchaseRequestStatus: string implements HasColor, HasLabel
 {
-    case PendingFinance = 'pending_finance';
-    case PendingAccounting = 'pending_accounting';
-    case PendingAccountingSpv = 'pending_accounting_spv';
-    case PendingDirector = 'pending_director';
+    case HrLba = 'hr.lba';
+    case HrLbi = 'hr.lbi';
+    case LegalLba = 'legal.lba';
+    case LegalLbi = 'legal.lbi';
+    case AccountingStaffLba = 'accounting.staff.lba';
+    case AccountingStaffLbi = 'accounting.staff.lbi';
+    case FinanceSeniorStaffLbi = 'finance.senior_staff.lbi';
+    case AccountingSupervisorLbi = 'accounting.supervisor.lbi';
+    case MarketingDirectorLba = 'marketing.director.lba';
+    case FinanceStaffLba = 'finance.staff.lba';
+    case OperationalStaffLba = 'operational.staff.lba';
+    case OperationalFleetManagerLba = 'operational_fleet.manager.lba';
+    case OperationalFleetDirectorLba = 'operational_fleet.director.lba';
+    case CrewingStaffLba = 'crewing.staff.lba';
+    case HrSupervisorLbi = 'hr.supervisor.lbi';
+    case MarketingStaffLba = 'marketing.staff.lba';
+    case ProcurementStaffLba = 'procurement.staff.lba';
+    case ProcurementStaffLbi = 'procurement.staff.lbi';
+    case MarketingManagerLbi = 'marketing.manager.lbi';
+    case BodDirectorLbi = 'bod.director.lbi';
+    case PresidentDirectorLba = 'president_director.lba';
+    case PresidentDirectorLbi = 'president_director.lbi';
+
     case Approved = 'approved';
     case Rejected = 'rejected';
-    case PendingReviewer = 'pending_reviewer';
-    case PendingFinanceLba = 'pending_finance_lba';
-    case PendingFinanceSeniorLba = 'pending_finance_senior_lba';
-    case PendingAccountingTax = 'pending_accounting_tax';
-    case PendingOpsFleetManager = 'pending_ops_fleet_manager';
-    case PendingDirectorOne = 'pending_director_one';
-    case PendingDirectorTwo = 'pending_director_two';
-    case PendingDirectorMain = 'pending_director_main';
+
+    case LegacyPendingFinance = 'pending_finance';
+    case LegacyPendingAccounting = 'pending_accounting';
+    case LegacyPendingAccountingSpv = 'pending_accounting_spv';
+    case LegacyPendingDirector = 'pending_director';
+    case LegacyPendingReviewer = 'pending_reviewer';
+    case LegacyPendingFinanceLba = 'pending_finance_lba';
+    case LegacyPendingFinanceSeniorLba = 'pending_finance_senior_lba';
+    case LegacyPendingAccountingTax = 'pending_accounting_tax';
+    case LegacyPendingOpsFleetManager = 'pending_ops_fleet_manager';
+    case LegacyPendingDirectorOne = 'pending_director_one';
+    case LegacyPendingDirectorTwo = 'pending_director_two';
+    case LegacyPendingDirectorMain = 'pending_director_main';
+
+    public const PendingFinance = self::LegacyPendingFinance;
+
+    public const PendingAccounting = self::LegacyPendingAccounting;
+
+    public const PendingAccountingSpv = self::LegacyPendingAccountingSpv;
+
+    public const PendingDirector = self::LegacyPendingDirector;
+
+    public const PendingReviewer = self::LegacyPendingReviewer;
+
+    public const PendingFinanceLba = self::LegacyPendingFinanceLba;
+
+    public const PendingFinanceSeniorLba = self::LegacyPendingFinanceSeniorLba;
+
+    public const PendingAccountingTax = self::LegacyPendingAccountingTax;
+
+    public const PendingOpsFleetManager = self::LegacyPendingOpsFleetManager;
+
+    public const PendingDirectorOne = self::LegacyPendingDirectorOne;
+
+    public const PendingDirectorTwo = self::LegacyPendingDirectorTwo;
+
+    public const PendingDirectorMain = self::LegacyPendingDirectorMain;
 
     public function getLabel(): string
     {
         return match ($this) {
-            self::PendingFinance => 'Pending Senior Finance',
-            self::PendingAccounting => 'Pending Accounting (Staff)',
-            self::PendingAccountingSpv => 'Pending Accounting SPV',
-            self::PendingDirector => 'Pending Direktur',
             self::Approved => 'Disetujui',
             self::Rejected => 'Ditolak / Perlu Revisi',
-            self::PendingReviewer => 'Pending Reviewer',
-            self::PendingFinanceLba => 'Pending Finance LBA',
-            self::PendingFinanceSeniorLba => 'Pending Senior Finance',
-            self::PendingAccountingTax => 'Pending Accounting & Tax',
-            self::PendingOpsFleetManager => 'Pending OPS & Fleet Manager',
-            self::PendingDirectorOne => 'Pending Direktur 1',
-            self::PendingDirectorTwo => 'Pending Direktur 2',
-            self::PendingDirectorMain => 'Pending Direktur Utama',
+            self::LegacyPendingFinance => 'Pending Senior Finance',
+            self::LegacyPendingAccounting => 'Pending Accounting (Staff)',
+            self::LegacyPendingAccountingSpv => 'Pending Accounting SPV',
+            self::LegacyPendingDirector => 'Pending Direktur',
+            self::LegacyPendingReviewer => 'Pending Reviewer',
+            self::LegacyPendingFinanceLba => 'Pending Finance LBA',
+            self::LegacyPendingFinanceSeniorLba => 'Pending Senior Finance',
+            self::LegacyPendingAccountingTax => 'Pending Accounting & Tax',
+            self::LegacyPendingOpsFleetManager => 'Pending OPS & Fleet Manager',
+            self::LegacyPendingDirectorOne => 'Pending Direktur 1',
+            self::LegacyPendingDirectorTwo => 'Pending Direktur 2',
+            self::LegacyPendingDirectorMain => 'Pending Direktur Utama',
+            default => 'Pending '.(SignaturePosition::tryFrom($this->value)?->getLabel() ?? $this->value),
         };
     }
 
     public function getColor(): string
     {
         return match ($this) {
-            self::PendingFinance => 'info',
-            self::PendingAccounting => 'warning',
-            self::PendingAccountingSpv => 'success',
-            self::PendingDirector => 'primary',
             self::Approved => 'success',
             self::Rejected => 'danger',
-            self::PendingReviewer => 'gray',
-            self::PendingFinanceLba => 'info',
-            self::PendingFinanceSeniorLba => 'info',
-            self::PendingAccountingTax => 'warning',
-            self::PendingOpsFleetManager => 'success',
-            self::PendingDirectorOne => 'primary',
-            self::PendingDirectorTwo => 'primary',
-            self::PendingDirectorMain => 'primary',
+            default => $this->expectedSignaturePosition()?->getColor() ?? 'gray',
         };
     }
 
@@ -67,21 +105,13 @@ enum PurchaseRequestStatus: string implements HasColor, HasLabel
      */
     public function expectedSignaturePosition(): ?SignaturePosition
     {
-        return match ($this) {
-            self::PendingFinance => SignaturePosition::Finance,
-            self::PendingAccounting => SignaturePosition::Accounting,
-            self::PendingAccountingSpv => SignaturePosition::AccountingSpv,
-            self::PendingDirector => SignaturePosition::Director,
-            self::PendingReviewer => SignaturePosition::Reviewer,
-            self::PendingFinanceLba => SignaturePosition::FinanceLba,
-            self::PendingFinanceSeniorLba => SignaturePosition::FinanceSeniorLba,
-            self::PendingAccountingTax => SignaturePosition::AccountingTax,
-            self::PendingOpsFleetManager => SignaturePosition::OpsFleetManager,
-            self::PendingDirectorOne => SignaturePosition::DirectorOne,
-            self::PendingDirectorTwo => SignaturePosition::DirectorTwo,
-            self::PendingDirectorMain => SignaturePosition::DirectorMain,
-            default => null,
-        };
+        $position = SignaturePosition::tryFrom($this->value);
+
+        if ($position !== null) {
+            return $position === SignaturePosition::User ? null : $position;
+        }
+
+        return null;
     }
 
     /**
@@ -89,21 +119,7 @@ enum PurchaseRequestStatus: string implements HasColor, HasLabel
      */
     public static function forSignaturePosition(SignaturePosition $position): ?self
     {
-        return match ($position) {
-            SignaturePosition::Finance => self::PendingFinance,
-            SignaturePosition::Accounting => self::PendingAccounting,
-            SignaturePosition::AccountingSpv => self::PendingAccountingSpv,
-            SignaturePosition::Director => self::PendingDirector,
-            SignaturePosition::Reviewer => self::PendingReviewer,
-            SignaturePosition::FinanceLba => self::PendingFinanceLba,
-            SignaturePosition::FinanceSeniorLba => self::PendingFinanceSeniorLba,
-            SignaturePosition::AccountingTax => self::PendingAccountingTax,
-            SignaturePosition::OpsFleetManager => self::PendingOpsFleetManager,
-            SignaturePosition::DirectorOne => self::PendingDirectorOne,
-            SignaturePosition::DirectorTwo => self::PendingDirectorTwo,
-            SignaturePosition::DirectorMain => self::PendingDirectorMain,
-            default => null,
-        };
+        return self::tryFrom($position->value);
     }
 
     /**

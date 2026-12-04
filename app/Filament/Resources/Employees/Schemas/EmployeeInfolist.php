@@ -14,6 +14,13 @@ class EmployeeInfolist
             ->components([
                 TextEntry::make('name')
                     ->label('Name'),
+                TextEntry::make('company')
+                    ->label('Company')
+                    ->badge(),
+                TextEntry::make('additional_companies')
+                    ->label('Perusahaan Tambahan')
+                    ->badge()
+                    ->placeholder('-'),
                 TextEntry::make('email')
                     ->label('Email address'),
                 TextEntry::make('role')
@@ -27,6 +34,10 @@ class EmployeeInfolist
                 TextEntry::make('division')
                     ->label('Division')
                     ->badge(),
+                TextEntry::make('additional_divisions')
+                    ->label('Divisi Tambahan')
+                    ->badge()
+                    ->placeholder('-'),
                 TextEntry::make('created_at')
                     ->label('Created at')
                     ->dateTime(),

@@ -25,13 +25,32 @@ class ListPurchaseRequests extends ListRecords
         ];
     }
 
+    protected function getTableQuery(): Builder
+    {
+        $query = PurchaseRequestResource::getEloquentQuery()
+            ->whereNotIn('status', [
+                PurchaseRequestStatus::Approved->value,
+                PurchaseRequestStatus::Rejected->value,
+            ]);
+
+        $user = Auth::user();
+
+        if ($user instanceof User
+            && ! $user->isStaff()
+            && PurchaseRequestDocumentSetting::approvalPositionsForUser($user) === []) {
+            $query->where('requested_by', $user->getKey());
+        }
+
+        return $query;
+    }
+
     /**
      * @return array<string, Tab>
      */
     public function getTabs(): array
     {
         $user = Auth::user();
-        $query = PurchaseRequestResource::getEloquentQuery();
+        $query = $this->getTableQuery();
 
         $tabs = [
             'all' => Tab::make('Semua')
@@ -55,16 +74,6 @@ class ListPurchaseRequests extends ListRecords
                     ->count())
                 ->badgeColor('warning');
         }
-
-        $tabs['rejected'] = Tab::make('Ditolak / Perlu Revisi')
-            ->modifyQueryUsing(fn (Builder $query): Builder => $query->where('status', PurchaseRequestStatus::Rejected))
-            ->badge((clone $query)->where('status', PurchaseRequestStatus::Rejected)->count())
-            ->badgeColor('danger');
-
-        $tabs['approved'] = Tab::make('Selesai')
-            ->modifyQueryUsing(fn (Builder $query): Builder => $query->where('status', PurchaseRequestStatus::Approved))
-            ->badge((clone $query)->where('status', PurchaseRequestStatus::Approved)->count())
-            ->badgeColor('success');
 
         return $tabs;
     }

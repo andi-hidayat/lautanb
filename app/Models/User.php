@@ -24,6 +24,7 @@ use Illuminate\Support\Facades\Storage;
     'can_create_pr_lba',
     'can_sign_pr_lbi',
     'can_sign_pr_lba',
+    'can_use_per_item_payment_accounts',
 ])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
@@ -33,6 +34,7 @@ class User extends Authenticatable
         'can_create_pr_lba',
         'can_sign_pr_lbi',
         'can_sign_pr_lba',
+        'can_use_per_item_payment_accounts',
     ];
 
     /** @use HasFactory<UserFactory> */
@@ -64,6 +66,7 @@ class User extends Authenticatable
             'can_create_pr_lba' => 'boolean',
             'can_sign_pr_lbi' => 'boolean',
             'can_sign_pr_lba' => 'boolean',
+            'can_use_per_item_payment_accounts' => 'boolean',
         ];
     }
 
@@ -150,6 +153,14 @@ class User extends Authenticatable
     }
 
     /**
+     * Determine whether the user can assign a separate payment account to each request item.
+     */
+    public function canUsePerItemPaymentAccounts(): bool
+    {
+        return (bool) $this->can_use_per_item_payment_accounts;
+    }
+
+    /**
      * Determine whether the user can access purchase requests for a company.
      */
     public function canAccessPurchaseRequestsFor(string $company): bool
@@ -221,6 +232,48 @@ class User extends Authenticatable
     }
 
     /**
+     * Get the employee additional divisions.
+     *
+     * @return Attribute<array<int, string>, never>
+     */
+    protected function additionalDivisions(): Attribute
+    {
+        return Attribute::get(fn (): array => $this->employee?->additional_divisions ?? []);
+    }
+
+    /**
+     * Get all divisions this user belongs to.
+     *
+     * @return array<int, string>
+     */
+    public function allDivisions(): array
+    {
+        return $this->employee?->allDivisions()
+            ?? (filled($this->division) ? [(string) $this->division] : []);
+    }
+
+    /**
+     * Check whether the user belongs to the given division.
+     */
+    public function belongsToDivision(?string $division): bool
+    {
+        if (blank($division)) {
+            return true;
+        }
+
+        return $this->employee?->belongsToDivision($division)
+            ?? ($this->division === $division);
+    }
+
+    /**
+     * Determine whether the user can create purchase requests for the given division.
+     */
+    public function canCreatePurchaseRequestsForDivision(string $division): bool
+    {
+        return $this->belongsToDivision($division);
+    }
+
+    /**
      * Get the company that owns the employee account.
      *
      * @return Attribute<string|null, never>
@@ -228,6 +281,47 @@ class User extends Authenticatable
     protected function company(): Attribute
     {
         return Attribute::get(fn (): ?string => $this->employee?->company);
+    }
+
+    /**
+     * Get the employee additional companies.
+     *
+     * @return Attribute<array<int, string>, never>
+     */
+    protected function additionalCompanies(): Attribute
+    {
+        return Attribute::get(fn (): array => $this->employee?->additional_companies ?? []);
+    }
+
+    /**
+     * Get all companies this user belongs to.
+     *
+     * @return array<int, string>
+     */
+    public function allCompanies(): array
+    {
+        $companies = $this->employee?->allCompanies()
+            ?? (filled($this->company) ? [(string) $this->company] : []);
+
+        foreach (['lbi', 'lba'] as $comp) {
+            if ($this->canSignPurchaseRequestsFor($comp) || $this->canCreatePurchaseRequestsFor($comp)) {
+                $companies[] = $comp;
+            }
+        }
+
+        return array_values(array_unique(array_filter($companies)));
+    }
+
+    /**
+     * Check whether the user belongs to the given company.
+     */
+    public function belongsToCompany(?string $company): bool
+    {
+        if (blank($company)) {
+            return true;
+        }
+
+        return in_array($company, $this->allCompanies(), true);
     }
 
     /**

@@ -3,10 +3,9 @@
 namespace App\Filament\Resources\PurchasePlans\Schemas;
 
 use App\Models\PurchasePlan;
-use Filament\Infolists\Components\ImageEntry;
-use Filament\Infolists\Components\RepeatableEntry;
-use Filament\Infolists\Components\RepeatableEntry\TableColumn;
-use Filament\Infolists\Components\TextEntry;
+use App\Models\PurchasePlanItem;
+use Filament\Infolists\Components\ViewEntry;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 
 class PurchasePlanInfolist
@@ -15,62 +14,22 @@ class PurchasePlanInfolist
     {
         return $schema
             ->components([
-                TextEntry::make('purchase_item_name')
-                    ->label('Plan Name')
-                    ->size('lg')
-                    ->weight('bold'),
-                TextEntry::make('year')
-                    ->label('Year')
-                    ->badge(),
-                TextEntry::make('description')
-                    ->label('Description')
-                    ->html()
-                    ->prose(),
-                TextEntry::make('purpose')
-                    ->label('Purpose')
-                    ->html()
-                    ->prose(),
-                RepeatableEntry::make('items')
-                    ->label('Items')
-                    ->columnSpanFull()
-                    ->table([
-                        TableColumn::make('Purchase Name'),
-                        TableColumn::make('Supplier Name'),
-                        TableColumn::make('Unit Price'),
-                        TableColumn::make('Quantity'),
-                        TableColumn::make('Total Price'),
-                        TableColumn::make('Spesification'),
-                        TableColumn::make('Picture'),
-                    ])
-                    ->schema([
-                        TextEntry::make('item_name'),
-                        TextEntry::make('supplier_name'),
-                        TextEntry::make('unit_price')
-                            ->money('IDR'),
-                        TextEntry::make('quantity')
-                            ->numeric(),
-                        TextEntry::make('total_cost')
-                            ->money('IDR'),
-                        TextEntry::make('spesification')
-                            ->placeholder('-'),
-                        ImageEntry::make('attachment')
-                            ->imageHeight(80)
-                            ->placeholder('No picture'),
-                    ]),
-                TextEntry::make('items_total')
-                    ->label('Total Required Cost')
-                    ->weight('bold')
-                    ->size('lg')
-                    ->state(fn (PurchasePlan $record): string => PurchasePlan::formatRupiah(
-                        (float) $record->items()->sum('total_cost'),
-                    ))
+                ViewEntry::make('order_document')
+                    ->hiddenLabel()
+                    ->view('filament.infolists.entries.purchase-plan-order-document')
                     ->columnSpanFull(),
-                TextEntry::make('created_at')
-                    ->label('Created at')
-                    ->dateTime(),
-                TextEntry::make('updated_at')
-                    ->label('Updated at')
-                    ->dateTime(),
+                Section::make('Lampiran')
+                    ->visible(fn (?PurchasePlan $record): bool => $record !== null && $record->items->contains(
+                        fn (PurchasePlanItem $item): bool => $item->imageAttachmentPaths() !== [] || filled($item->pdf_attachments),
+                    ))
+                    ->collapsed()
+                    ->schema([
+                        ViewEntry::make('attachments')
+                            ->hiddenLabel()
+                            ->view('filament.infolists.entries.purchase-plan-attachments')
+                            ->columnSpanFull(),
+                    ])
+                    ->columnSpanFull(),
             ]);
     }
 }

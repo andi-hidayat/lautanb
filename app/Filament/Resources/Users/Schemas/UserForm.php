@@ -44,7 +44,7 @@ class UserForm
 
                         foreach (['lbi', 'lba'] as $company) {
                             $isStaff = in_array($employee?->role, ['admin', 'superadmin'], true);
-                            $hasCompanyAccess = $employee?->company === $company;
+                            $hasCompanyAccess = $employee?->company === $company || in_array($company, $employee?->additional_companies ?? [], true);
                             $set('can_create_pr_'.$company, $isStaff || $hasCompanyAccess);
                             $set('can_sign_pr_'.$company, $isStaff || $hasCompanyAccess);
                         }
@@ -87,6 +87,11 @@ class UserForm
                         Toggle::make('can_sign_pr_lba')
                             ->label('Tanda tangani PR di LBA')
                             ->dehydrated(fn (): bool => (bool) auth()->user()?->isStaff()),
+                        Toggle::make('can_use_per_item_payment_accounts')
+                            ->label('Gunakan rekening berbeda untuk setiap item PR')
+                            ->helperText('Izinkan user memilih rekening terpisah pada tiap item saat membuat PR.')
+                            ->dehydrated(fn (): bool => (bool) auth()->user()?->isStaff())
+                            ->columnSpanFull(),
                     ]),
             ]);
     }

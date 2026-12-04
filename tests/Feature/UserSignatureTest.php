@@ -90,7 +90,7 @@ class UserSignatureTest extends TestCase
         Storage::disk('local')->assertMissing('signatures/signature.png');
     }
 
-    public function test_an_administrator_can_update_purchase_request_company_permissions(): void
+    public function test_an_administrator_can_update_purchase_request_permissions(): void
     {
         $administrator = User::factory()->admin()->create();
         $user = User::factory()->create([
@@ -106,6 +106,7 @@ class UserSignatureTest extends TestCase
                 'can_sign_pr_lbi' => false,
                 'can_create_pr_lba' => true,
                 'can_sign_pr_lba' => true,
+                'can_use_per_item_payment_accounts' => true,
             ])
             ->call('save')
             ->assertHasNoFormErrors();
@@ -116,6 +117,7 @@ class UserSignatureTest extends TestCase
             'can_sign_pr_lbi' => false,
             'can_create_pr_lba' => true,
             'can_sign_pr_lba' => true,
+            'can_use_per_item_payment_accounts' => true,
         ]);
     }
 
@@ -135,6 +137,7 @@ class UserSignatureTest extends TestCase
             ->set('data.can_sign_pr_lbi', false)
             ->set('data.can_create_pr_lba', true)
             ->set('data.can_sign_pr_lba', true)
+            ->set('data.can_use_per_item_payment_accounts', true)
             ->call('save')
             ->assertHasNoFormErrors();
 
@@ -144,6 +147,7 @@ class UserSignatureTest extends TestCase
             'can_sign_pr_lbi' => true,
             'can_create_pr_lba' => false,
             'can_sign_pr_lba' => false,
+            'can_use_per_item_payment_accounts' => false,
         ]);
     }
 

@@ -2,10 +2,14 @@
 
 namespace App\Filament\Resources\PurchaseRequests\Pages;
 
+use App\Actions\ProductComparisons\ValidatePurchaseRequestSources;
 use App\Actions\PurchaseRequests\IssuePurchaseRequestDocument;
+use App\Actions\PurchaseRequests\PreparePurchasePlanAttachments;
 use App\Enums\PurchaseRequestStatus;
 use App\Enums\SignaturePosition;
+use App\Filament\Resources\Concerns\PersistsCreateFormDraft;
 use App\Filament\Resources\PurchaseRequests\PurchaseRequestResource;
+use App\Filament\Resources\PurchaseRequests\Schemas\PurchaseRequestForm;
 use App\Models\User;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
@@ -15,6 +19,8 @@ use Illuminate\Validation\ValidationException;
 
 class CreatePurchaseRequest extends CreateRecord
 {
+    use PersistsCreateFormDraft;
+
     protected static string $resource = PurchaseRequestResource::class;
 
     protected static bool $canCreateAnother = false;
@@ -24,6 +30,22 @@ class CreatePurchaseRequest extends CreateRecord
         return 'Create Request';
     }
 
+    public function mount(): void
+    {
+        parent::mount();
+        $this->restoreCreateFormDraft();
+    }
+
+    protected function afterCreate(): void
+    {
+        $this->clearCreateFormDraft();
+    }
+
+    protected function mutateFormDataBeforeCreate(array $data): array
+    {
+        return PurchaseRequestForm::mergeAttachmentUploadFields($data);
+    }
+
     protected function handleRecordCreation(array $data): Model
     {
         return DB::transaction(function () use ($data): Model {
@@ -31,6 +53,7 @@ class CreatePurchaseRequest extends CreateRecord
 
             abort_unless($creator instanceof User, 403);
 
+            $division = $data['division'] ?? $creator->division;
             $company = $data['company'] ?? $creator->company;
 
             if (! is_string($company) || ! in_array($company, ['lbi', 'lba'], true)) {
@@ -39,7 +62,34 @@ class CreatePurchaseRequest extends CreateRecord
                 ]);
             }
 
-            $documentMetadata = app(IssuePurchaseRequestDocument::class)->forCreator($creator, $company);
+            $usePerItemAccounts = (bool) ($data['use_per_item_accounts'] ?? false);
+            unset($data['use_per_item_accounts']);
+            $purchasePlanIds = $data['purchase_plan_ids'] ?? [];
+            unset($data['purchase_plan_ids']);
+
+            if ($usePerItemAccounts && ! $creator->canUsePerItemPaymentAccounts()) {
+                throw ValidationException::withMessages([
+                    'data.use_per_item_accounts' => 'Akun Anda tidak diizinkan menggunakan rekening berbeda untuk setiap item.',
+                ]);
+            }
+
+            $accountPaymentMode = $usePerItemAccounts ? 'per_item' : 'single';
+
+            app(ValidatePurchaseRequestSources::class)->handle($data['items'] ?? [], $company);
+
+            if (blank($division)) {
+                throw ValidationException::withMessages([
+                    'data.title' => 'Akun Anda belum memiliki divisi. Hubungi admin untuk memperbarui data karyawan.',
+                ]);
+            }
+
+            if (! is_string($division) || ! $creator->canCreatePurchaseRequestsForDivision($division)) {
+                throw ValidationException::withMessages([
+                    'data.title' => 'Divisi pengajuan tidak valid untuk akun Anda.',
+                ]);
+            }
+
+            $documentMetadata = app(IssuePurchaseRequestDocument::class)->forCreator($creator, $company, $division);
             $firstApprovalPosition = SignaturePosition::from($documentMetadata['approval_steps'][1]['stage']);
             $firstApprovalStatus = PurchaseRequestStatus::forSignaturePosition($firstApprovalPosition);
 
@@ -49,13 +99,45 @@ class CreatePurchaseRequest extends CreateRecord
                 ]);
             }
 
+            foreach (SignaturePosition::allSigningCases() as $position) {
+                if ($position !== SignaturePosition::User) {
+                    $data[$position->signatureField()] = null;
+                }
+            }
+
             $data = [
                 ...$data,
                 'company' => $company,
+                'account_payment_mode' => $accountPaymentMode,
                 'approval_flow' => $company === 'lba' ? 'lba' : 'lbi',
                 'status' => $firstApprovalStatus,
                 ...$documentMetadata,
             ];
+
+            if ($accountPaymentMode === 'single') {
+                foreach ($data['items'] ?? [] as $key => $item) {
+                    foreach (['pay_to', 'bank_merchant_name', 'account_number'] as $field) {
+                        $data['items'][$key][$field] = null;
+                    }
+                }
+            } else {
+                foreach (['pay_to', 'bank_merchant_name', 'account_number'] as $field) {
+                    $data[$field] = null;
+                }
+            }
+
+            $purchasePlanAttachments = app(PreparePurchasePlanAttachments::class)->handle(
+                $creator,
+                $company,
+                $purchasePlanIds,
+            );
+            $existingAttachments = is_array($data['attachments'] ?? null)
+                ? $data['attachments']
+                : [];
+            $data['attachments'] = array_values(array_unique([
+                ...$existingAttachments,
+                ...$purchasePlanAttachments,
+            ]));
 
             return parent::handleRecordCreation($data);
         }, attempts: 3);

@@ -11,8 +11,18 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable([
     'purchase_request_id',
     'item_required_name',
+    'description',
+    'product_comparison_id',
+    'supplier_name',
+    'pay_to',
+    'bank_merchant_name',
+    'account_number',
+    'unit',
     'unit_price',
     'quantity',
+    'shipping_cost',
+    'tax_amount',
+    'pph_amount',
     'reference',
     'total_cost',
 ])]
@@ -29,6 +39,16 @@ class PurchaseRequestItem extends Model
     public function purchaseRequest(): BelongsTo
     {
         return $this->belongsTo(PurchaseRequest::class);
+    }
+
+    /**
+     * Get the product comparison used to source this request item.
+     *
+     * @return BelongsTo<ProductComparison, $this>
+     */
+    public function productComparison(): BelongsTo
+    {
+        return $this->belongsTo(ProductComparison::class);
     }
 
     /**
@@ -68,6 +88,9 @@ class PurchaseRequestItem extends Model
      */
     public static function calculateTotalCost(array $item): float
     {
-        return (float) ($item['unit_price'] ?? 0) * (float) ($item['quantity'] ?? 0);
+        return (float) ($item['unit_price'] ?? 0) * (float) ($item['quantity'] ?? 0)
+            + (float) ($item['shipping_cost'] ?? 0)
+            + (float) ($item['tax_amount'] ?? 0)
+            + (float) ($item['pph_amount'] ?? 0);
     }
 }

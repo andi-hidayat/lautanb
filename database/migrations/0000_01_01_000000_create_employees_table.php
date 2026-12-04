@@ -16,6 +16,7 @@ return new class extends Migration
             $table->string('name');
             $table->string('email')->unique();
             $table->enum('company', ['lba', 'lbi']);
+            // $table->json('company')->nullable()->change();
             $table->enum('role', ['admin', 'superadmin', 'user'])->default('user');
             $table->enum('position', [
                 'Non-Staff',

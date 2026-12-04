@@ -3,8 +3,11 @@
 namespace Tests\Feature;
 
 use App\Filament\Resources\ProductComparisons\Pages\CreateProductComparison;
+use App\Filament\Resources\ProductComparisons\Pages\EditProductComparison;
 use App\Filament\Resources\ProductComparisons\Pages\ViewProductComparison;
 use App\Models\ProductComparison;
+use App\Models\PurchasePlan;
+use App\Models\PurchasePlanItem;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -63,20 +66,25 @@ class ProductComparisonResourceTest extends TestCase
     {
         $this->actingAs(User::factory()->create());
         Storage::fake('public');
+        $purchasePlan = PurchasePlan::factory()->create(['company' => 'lbi']);
+        $purchasePlanItem = PurchasePlanItem::factory()->for($purchasePlan)->create();
 
         $comparisonForm = Livewire::test(CreateProductComparison::class)
             ->assertSee('Product Images and Documents')
             ->fillForm([
                 'title' => 'Product Attachments',
+                'purchase_plan_item_id' => $purchasePlanItem->id,
                 'products' => [
                     [
                         'product_name' => 'Product A',
+                        'supplier_name' => 'Supplier A',
                         'specifications' => [
                             ['name' => 'Price', 'value' => '100'],
                         ],
                     ],
                     [
                         'product_name' => 'Product B',
+                        'supplier_name' => 'Supplier B',
                         'specifications' => [
                             ['name' => 'Price', 'value' => '150'],
                         ],
@@ -110,6 +118,44 @@ class ProductComparisonResourceTest extends TestCase
         ));
     }
 
+    public function test_editing_a_comparison_loads_existing_attachments_from_the_current_origin(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $examplePath = 'product-comparisons/existing-product.png';
+        $this->assertSame('/storage/'.$examplePath, Storage::disk('public')->url($examplePath));
+
+        Storage::fake('public');
+        $attachmentPath = UploadedFile::fake()
+            ->image('existing-product.png')
+            ->store('product-comparisons', 'public');
+        $purchasePlan = PurchasePlan::factory()->create(['company' => 'lbi']);
+        $purchasePlanItem = PurchasePlanItem::factory()->for($purchasePlan)->create();
+        $comparison = ProductComparison::factory()->create([
+            'purchase_plan_item_id' => $purchasePlanItem->id,
+            'products' => [
+                [
+                    'product_name' => 'Product A',
+                    'supplier_name' => 'Supplier A',
+                    'specifications' => [['name' => 'Price', 'value' => '100']],
+                    'attachment' => [$attachmentPath],
+                ],
+                [
+                    'product_name' => 'Product B',
+                    'supplier_name' => 'Supplier B',
+                    'specifications' => [['name' => 'Price', 'value' => '150']],
+                    'attachment' => [],
+                ],
+            ],
+        ]);
+
+        $html = Livewire::test(EditProductComparison::class, ['record' => $comparison->getRouteKey()])
+            ->assertOk()
+            ->html();
+
+        $this->assertStringContainsString(basename($attachmentPath), $html);
+        $this->assertSame('/storage/'.$attachmentPath, Storage::disk('public')->url($attachmentPath));
+    }
+
     public function test_a_comparison_can_be_created_with_manual_specifications_and_viewed_as_a_matrix(): void
     {
         $this->actingAs(User::factory()->create());
@@ -122,15 +168,22 @@ class ProductComparisonResourceTest extends TestCase
         Storage::disk('local')->buildTemporaryUrlsUsing(
             fn (string $path): string => '/storage/'.$path,
         );
+        $purchasePlan = PurchasePlan::factory()->create(['company' => 'lbi']);
+        $purchasePlanItem = PurchasePlanItem::factory()->for($purchasePlan)->create([
+            'item_name' => 'Laptop',
+            'quantity' => 2,
+            'unit' => 'unit',
+        ]);
 
         Livewire::test(CreateProductComparison::class)
             ->assertOk()
-            ->assertSee('Add Product')
+            ->assertSee('Add Supplier Offer')
             ->assertSee('Add Specification')
             ->assertDontSee('Pictures')
             ->fillForm([
                 'title' => 'Laptop Comparison',
                 'description' => 'Comparing laptops for the design team.',
+                'purchase_plan_item_id' => $purchasePlanItem->id,
                 'products' => [
                     [
                         'product_name' => 'Laptop A',
@@ -188,6 +241,7 @@ class ProductComparisonResourceTest extends TestCase
             'id' => $comparison->id,
             'title' => 'Laptop Comparison',
         ]);
+        $this->assertSame($purchasePlanItem->id, $comparison->purchase_plan_item_id);
         $this->assertSame([
             ['name' => 'RAM', 'values' => ['16 GB', '32 GB']],
             ['name' => 'Storage', 'values' => ['512 GB SSD', '-']],
@@ -197,7 +251,7 @@ class ProductComparisonResourceTest extends TestCase
         Livewire::test(ViewProductComparison::class, ['record' => $comparison->getRouteKey()])
             ->assertOk()
             ->assertSee('Laptop Comparison')
-            ->assertSee('Technical Specification')
+            ->assertSee('Comparison Criteria')
             ->assertSee('Laptop A')
             ->assertSee('Supplier B')
             ->assertSee('RAM')
@@ -224,13 +278,17 @@ class ProductComparisonResourceTest extends TestCase
     public function test_a_comparison_cannot_be_saved_with_only_one_product(): void
     {
         $this->actingAs(User::factory()->create());
+        $purchasePlan = PurchasePlan::factory()->create(['company' => 'lbi']);
+        $purchasePlanItem = PurchasePlanItem::factory()->for($purchasePlan)->create();
 
         Livewire::test(CreateProductComparison::class)
             ->fillForm([
                 'title' => 'Laptop Comparison',
+                'purchase_plan_item_id' => $purchasePlanItem->id,
                 'products' => [
                     [
                         'product_name' => 'Laptop A',
+                        'supplier_name' => 'Supplier A',
                         'specifications' => [
                             ['name' => 'RAM', 'value' => '16 GB'],
                         ],
@@ -241,5 +299,63 @@ class ProductComparisonResourceTest extends TestCase
             ->assertHasFormErrors(['products' => 'min']);
 
         $this->assertDatabaseCount('product_comparisons', 0);
+    }
+
+    public function test_a_selected_supplier_offer_can_be_used_as_the_purchase_request_source(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $purchasePlan = PurchasePlan::factory()->create(['company' => 'lbi']);
+        $purchasePlanItem = PurchasePlanItem::factory()->for($purchasePlan)->create([
+            'item_name' => 'Network Switch',
+            'quantity' => 3,
+            'unit' => 'unit',
+        ]);
+
+        Livewire::test(CreateProductComparison::class)
+            ->fillForm([
+                'title' => 'Network Switch Offers',
+                'purchase_plan_item_id' => $purchasePlanItem->id,
+                'selection_rationale' => 'The selected offer meets the required specifications.',
+                'products' => [
+                    [
+                        'product_name' => '24-port Switch',
+                        'supplier_name' => 'Supplier A',
+                        'unit_price' => 1000000,
+                        'quote_number' => 'Q-100',
+                        'quote_date' => '2026-11-20',
+                        'valid_until' => '2026-12-20',
+                        'shipping_cost' => 50000,
+                        'tax_amount' => 30000,
+                        'is_selected' => true,
+                        'specifications' => [
+                            ['name' => 'Ports', 'value' => '24'],
+                        ],
+                    ],
+                    [
+                        'product_name' => '24-port Switch',
+                        'supplier_name' => 'Supplier B',
+                        'specifications' => [
+                            ['name' => 'Ports', 'value' => '24'],
+                        ],
+                    ],
+                ],
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $comparison = ProductComparison::query()
+            ->where('title', 'Network Switch Offers')
+            ->sole();
+
+        $this->assertTrue($comparison->isReadyForPurchaseRequest());
+        $this->assertSame('Supplier A', $comparison->selectedOffer()['supplier_name']);
+        $this->assertSame(
+            ['Rp 1.000.000', '-'],
+            collect($comparison->comparisonMatrix())->firstWhere('name', 'Quoted Unit Price')['values'],
+        );
+        $this->assertSame(
+            ['Rp 3.080.000', '-'],
+            collect($comparison->comparisonMatrix())->firstWhere('name', 'Total Quoted Cost')['values'],
+        );
     }
 }

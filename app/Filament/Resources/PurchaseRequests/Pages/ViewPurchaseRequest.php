@@ -2,7 +2,9 @@
 
 namespace App\Filament\Resources\PurchaseRequests\Pages;
 
+use App\Actions\PurchaseRequests\GeneratePurchaseRequestPacket;
 use App\Enums\SignaturePosition;
+use App\Filament\Resources\PurchaseRequests\Actions\PurchaseRequestPacketActions;
 use App\Filament\Resources\PurchaseRequests\PurchaseRequestResource;
 use App\Filament\Resources\PurchaseRequests\Schemas\PurchaseRequestForm;
 use App\Models\PurchaseRequest;
@@ -76,7 +78,7 @@ class ViewPurchaseRequest extends ViewRecord
             throw new AuthorizationException('Anda tidak dapat menyetujui permintaan pada tahap ini.');
         }
 
-        $position = $record->status?->expectedSignaturePosition();
+        $position = $record->currentSignaturePosition();
         if ($position === null) {
             throw new AuthorizationException('Permintaan ini tidak memiliki tahap persetujuan aktif.');
         }
@@ -91,9 +93,15 @@ class ViewPurchaseRequest extends ViewRecord
 
         $record->approve($user, $signature);
 
+        if ($record->isFullyApprovedByPresidentDirector()) {
+            app(GeneratePurchaseRequestPacket::class)->handle($record);
+        }
+
         Notification::make()
             ->title('Permintaan Berhasil Disetujui')
-            ->body('Dokumen '.$record->purchase_request_number.' telah disetujui.')
+            ->body($record->isFullyApprovedByPresidentDirector()
+                ? 'Dokumen '.$record->purchase_request_number.' telah disetujui dan PDF siap diunduh.'
+                : 'Dokumen '.$record->purchase_request_number.' telah disetujui.')
             ->success()
             ->send();
 
@@ -106,6 +114,8 @@ class ViewPurchaseRequest extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
+            PurchaseRequestPacketActions::makeDownloadAction(),
+            PurchaseRequestPacketActions::makeGenerateAction(),
             EditAction::make()
                 ->visible(fn (PurchaseRequest $record): bool => ! $record->isFullyApprovedAndSigned()),
         ];

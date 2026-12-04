@@ -27,7 +27,7 @@ export default defineConfig(({ mode }) => {
     return {
         plugins: [
             laravel({
-                input: ['resources/css/app.css', 'resources/js/app.js', 'resources/css/filament/dashboard/theme.css'],
+                input: ['resources/css/app.css', 'resources/js/app.js', 'resources/js/filament-dashboard.js', 'resources/css/filament/dashboard/theme.css'],
                 refresh: true,
                 fonts: [
                     bunny('Instrument Sans', {

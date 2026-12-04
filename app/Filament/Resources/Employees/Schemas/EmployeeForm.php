@@ -26,6 +26,14 @@ class EmployeeForm
                     ])
                     ->default('lbi')
                     ->required(),
+                Select::make('additional_companies')
+                    ->label('Perusahaan Tambahan (Perangkapan)')
+                    ->multiple()
+                    ->options([
+                        'lbi' => 'PT Lautan Berkah Internasional (LBI)',
+                        'lba' => 'PT Lautan Berkah Amanah (LBA)',
+                    ])
+                    ->helperText('Pilih jika karyawan merangkap di perusahaan lain (misal struktural LBI tetapi juga bertugas/approval di LBA).'),
                 Select::make('role')
                     ->options([
                         'user' => 'User',
@@ -57,15 +65,16 @@ class EmployeeForm
                         'accounting' => 'Accounting',
                         'hr' => 'HR',
                         'ga' => 'GA',
-                        'hrga' => 'HR and GA',
                         'it' => 'IT',
                         'legal' => 'Legal',
                         'marketing' => 'Marketing',
                         'sales' => 'Sales',
                         'secretary' => 'Secretary',
+                        'personal_assistant' => 'Personal Assistant',
                         'logistic' => 'Logistic',
                         'hse' => 'HSE',
                         'operational' => 'Operational',
+                        'operational_fleet' => 'Operational Fleet',
                         'crewing' => 'Crewing',
                         'ops_crw' => 'Operations and Crewing',
                         'procurement' => 'Procurement',
@@ -73,6 +82,32 @@ class EmployeeForm
                         'technical' => 'Technical',
                         'bod' => 'BOD',
                     ]),
+                Select::make('additional_divisions')
+                    ->label('Divisi Tambahan (Perangkapan)')
+                    ->multiple()
+                    ->options([
+                        'finance' => 'Finance',
+                        'accounting' => 'Accounting',
+                        'hr' => 'HR',
+                        'ga' => 'GA',
+                        'it' => 'IT',
+                        'legal' => 'Legal',
+                        'marketing' => 'Marketing',
+                        'sales' => 'Sales',
+                        'secretary' => 'Secretary',
+                        'personal_assistant' => 'Personal Assistant',
+                        'logistic' => 'Logistic',
+                        'hse' => 'HSE',
+                        'operational' => 'Operational',
+                        'operational_fleet' => 'Operational Fleet',
+                        'crewing' => 'Crewing',
+                        'ops_crw' => 'Operations and Crewing',
+                        'procurement' => 'Procurement',
+                        'auditor' => 'Auditor',
+                        'technical' => 'Technical',
+                        'bod' => 'BOD',
+                    ])
+                    ->helperText('Pilih jika karyawan merangkap di divisi lain (misal HR merangkap GA, atau Operational merangkap Crewing).'),
             ]);
     }
 }

@@ -25,9 +25,16 @@ class PurchaseRequestDocumentSettingsTable
                 TextColumn::make('effective_date')
                     ->date(),
                 TextColumn::make('number_prefix')
+                    ->label('Legacy Prefix')
                     ->label('Number Prefix'),
                 TextColumn::make('next_number')
                     ->label('Next Sequence')
+                    ->numeric(),
+                TextColumn::make('service_order_next_number')
+                    ->label('Next SO Sequence')
+                    ->numeric(),
+                TextColumn::make('service_order_sequence_year')
+                    ->label('SO Sequence Year')
                     ->numeric(),
             ])
             ->recordActions([

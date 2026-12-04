@@ -10,21 +10,47 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use RuntimeException;
 
 #[Fillable([
     'title',
     'needed_at',
     'requested_by',
     'description',
+    'comment',
     'purchase_tipe',
     'pay_to',
     'bank_merchant_name',
     'account_number',
+    'account_payment_mode',
     'total_cost',
     'status',
     'approval_round',
     'user_signature',
+    'hr_lba_signature',
+    'hr_lbi_signature',
+    'legal_lba_signature',
+    'legal_lbi_signature',
+    'accounting_staff_lba_signature',
+    'accounting_staff_lbi_signature',
+    'finance_senior_staff_lbi_signature',
+    'accounting_supervisor_lbi_signature',
+    'marketing_director_lba_signature',
+    'finance_staff_lba_signature',
+    'operational_staff_lba_signature',
+    'operational_fleet_manager_lba_signature',
+    'operational_fleet_director_lba_signature',
+    'crewing_staff_lba_signature',
+    'hr_supervisor_lbi_signature',
+    'marketing_staff_lba_signature',
+    'procurement_staff_lba_signature',
+    'procurement_staff_lbi_signature',
+    'marketing_manager_lbi_signature',
+    'bod_director_lbi_signature',
+    'president_director_lba_signature',
+    'president_director_lbi_signature',
     'finance_signature',
     'accounting_signature',
     'accounting_spv_signature',
@@ -50,9 +76,48 @@ use Illuminate\Validation\ValidationException;
     'company',
     'approval_flow',
     'approval_steps',
+    'attachments',
+    'packet_pdf_path',
 ])]
 class PurchaseRequest extends Model
 {
+    /**
+     * Build a short-lived link to an attachment belonging to this request.
+     */
+    public function attachmentUrl(string $path): string
+    {
+        $attachmentDirectory = 'purchase-request-attachments/'.$this->requested_by.'/';
+        $isPurchaseRequestAttachment = in_array($path, $this->attachments ?? [], true);
+
+        if (
+            ! in_array($path, $this->packetAttachmentPaths(), true)
+            || ($isPurchaseRequestAttachment && ! str_starts_with($path, $attachmentDirectory))
+            || str_starts_with($path, '/')
+            || str_contains($path, '..')
+            || str_contains($path, '\\')
+        ) {
+            throw new AuthorizationException('Lampiran tidak termasuk dalam permintaan ini.');
+        }
+
+        $disks = $isPurchaseRequestAttachment ? ['local'] : ['public', 'local'];
+
+        foreach ($disks as $diskName) {
+            $disk = Storage::disk($diskName);
+
+            if (! $disk->exists($path)) {
+                continue;
+            }
+
+            if ($diskName === 'local') {
+                return $disk->temporaryUrl($path, now()->addMinutes(30));
+            }
+
+            return $disk->url($path);
+        }
+
+        throw new RuntimeException('File lampiran tidak ditemukan: '.basename($path).'.');
+    }
+
     /**
      * Get the user who requested the purchase.
      *
@@ -81,6 +146,79 @@ class PurchaseRequest extends Model
     public function items(): HasMany
     {
         return $this->hasMany(PurchaseRequestItem::class);
+    }
+
+    /**
+     * Get the files included with this request's PDF packet.
+     *
+     * @return array<int, array{path: string, title: string}>
+     */
+    public function packetAttachmentEntries(): array
+    {
+        $this->loadMissing('items.productComparison.purchasePlanItem');
+
+        $entries = [];
+
+        foreach ($this->items as $item) {
+            $comparison = $item->productComparison;
+            $planItem = $comparison?->purchasePlanItem;
+
+            if ($planItem !== null) {
+                $this->appendPacketAttachmentEntries(
+                    $entries,
+                    $planItem->attachment,
+                    'Purchase Plan: '.$planItem->item_name,
+                );
+            }
+
+            foreach ($comparison?->products ?? [] as $offer) {
+                if (! is_array($offer)) {
+                    continue;
+                }
+
+                $this->appendPacketAttachmentEntries(
+                    $entries,
+                    $offer['attachment'] ?? null,
+                    'Product Comparison: '.($offer['product_name'] ?? $comparison->title ?? 'Penawaran')
+                        .' — '.($offer['supplier_name'] ?? 'Supplier'),
+                );
+            }
+        }
+
+        $this->appendPacketAttachmentEntries($entries, $this->attachments, 'Lampiran PR');
+
+        return array_values($entries);
+    }
+
+    /**
+     * Get the paths of all files included with this request's PDF packet.
+     *
+     * @return array<int, string>
+     */
+    public function packetAttachmentPaths(): array
+    {
+        return array_column($this->packetAttachmentEntries(), 'path');
+    }
+
+    /**
+     * @param  array<string, array{path: string, title: string}>  $entries
+     */
+    private function appendPacketAttachmentEntries(array &$entries, mixed $paths, string $title): void
+    {
+        if ($paths === null || $paths === '') {
+            return;
+        }
+
+        foreach (is_array($paths) ? $paths : [$paths] as $path) {
+            if (! is_string($path) || blank($path)) {
+                throw new RuntimeException('Lampiran tersimpan memiliki format path yang tidak valid.');
+            }
+
+            $entries[$path] ??= [
+                'path' => $path,
+                'title' => $title,
+            ];
+        }
     }
 
     /**
@@ -119,7 +257,7 @@ class PurchaseRequest extends Model
      */
     public function hasSignature(SignaturePosition $position): bool
     {
-        return filled($this->getAttribute($position->signatureField()));
+        return filled($this->signatureValueFor($position));
     }
 
     /**
@@ -136,22 +274,27 @@ class PurchaseRequest extends Model
     }
 
     /**
-     * @return array<int, array{stage: string, approver_type: string, position: ?string, division: ?string, signer_name: ?string}>
+     * @return array<int, array{stage: string, approver_type: string, position: ?string, division: ?string, company?: ?string, signer_name: ?string, legacy_stage?: string}>
      */
     public function approvalSteps(): array
     {
         $approvalSteps = $this->getAttribute('approval_steps');
 
-        return is_array($approvalSteps)
-            ? $approvalSteps
-            : PurchaseRequestDocumentSetting::defaultApprovalStepsFor(
+        if (! is_array($approvalSteps)) {
+            return PurchaseRequestDocumentSetting::defaultApprovalStepsFor(
                 $this->approval_flow === 'lba' ? 'lba' : (string) $this->company,
                 (string) $this->division,
             );
+        }
+
+        return PurchaseRequestDocumentSetting::normalizeApprovalSteps(
+            $approvalSteps,
+            (string) $this->company,
+        );
     }
 
     /**
-     * @return array{stage: string, approver_type: string, position: ?string, division: ?string, signer_name: ?string}|null
+     * @return array{stage: string, approver_type: string, position: ?string, division: ?string, company?: ?string, signer_name: ?string, legacy_stage?: string}|null
      */
     public function approvalStep(SignaturePosition $position): ?array
     {
@@ -170,7 +313,54 @@ class PurchaseRequest extends Model
 
         return $step === null
             ? null
-            : PurchaseRequestDocumentSetting::signerNameForStep($step);
+            : PurchaseRequestDocumentSetting::signerNameForStep($step, (string) $this->company);
+    }
+
+    public function currentSignaturePosition(): ?SignaturePosition
+    {
+        $statusPosition = $this->status?->expectedSignaturePosition();
+
+        if ($statusPosition === null) {
+            return null;
+        }
+
+        $positions = $this->signingPositions();
+
+        if (in_array($statusPosition, $positions, true)) {
+            return $statusPosition;
+        }
+
+        foreach ($this->approvalSteps() as $step) {
+            if (($step['legacy_stage'] ?? null) === $statusPosition->value) {
+                return SignaturePosition::tryFrom((string) ($step['stage'] ?? ''));
+            }
+        }
+
+        if ($this->getAttribute('approval_steps') === null) {
+            foreach (array_slice($positions, 1) as $position) {
+                if (! $this->hasSignature($position)) {
+                    return $position;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private function signatureValueFor(SignaturePosition $position): mixed
+    {
+        $signature = $this->getAttribute($position->signatureField());
+
+        if (filled($signature)) {
+            return $signature;
+        }
+
+        $step = $this->approvalStep($position);
+        $legacyStage = (string) ($step['legacy_stage'] ?? '');
+
+        return filled($legacyStage)
+            ? $this->getAttribute($legacyStage.'_signature')
+            : null;
     }
 
     /**
@@ -184,6 +374,22 @@ class PurchaseRequest extends Model
     }
 
     /**
+     * Determine whether a president director completed the final approval step.
+     */
+    public function isFullyApprovedByPresidentDirector(): bool
+    {
+        $finalPosition = collect($this->signingPositions())->last();
+        $presidentDirectorPosition = match ($this->company) {
+            'lba' => SignaturePosition::PresidentDirectorLba,
+            'lbi' => SignaturePosition::PresidentDirectorLbi,
+            default => null,
+        };
+
+        return $this->isFullyApprovedAndSigned()
+            && $finalPosition === $presidentDirectorPosition;
+    }
+
+    /**
      * Determine if a user can approve the request at its current stage.
      */
     public function canBeApprovedBy(?User $user): bool
@@ -192,7 +398,7 @@ class PurchaseRequest extends Model
             return false;
         }
 
-        $position = $this->status->expectedSignaturePosition();
+        $position = $this->currentSignaturePosition();
 
         if ($position === null || ! in_array($position, $this->signingPositions(), true)) {
             return false;
@@ -242,7 +448,7 @@ class PurchaseRequest extends Model
 
         return $step['approver_type'] === 'requester'
             ? (int) $user->id === (int) $this->requested_by
-            : PurchaseRequestDocumentSetting::stepMatchesUser($step, $user);
+            : PurchaseRequestDocumentSetting::stepMatchesUser($step, $user, (string) $this->company);
     }
 
     /**
@@ -263,7 +469,7 @@ class PurchaseRequest extends Model
                 throw new AuthorizationException('Anda tidak berwenang menyetujui permintaan ini pada tahap saat ini.');
             }
 
-            $position = $request->status?->expectedSignaturePosition();
+            $position = $request->currentSignaturePosition();
 
             if ($position === null) {
                 throw new AuthorizationException('Permintaan ini tidak memiliki tahap persetujuan aktif.');
@@ -310,7 +516,7 @@ class PurchaseRequest extends Model
                 throw new AuthorizationException('Anda tidak berwenang menolak permintaan ini pada tahap saat ini.');
             }
 
-            $position = $request->status?->expectedSignaturePosition();
+            $position = $request->currentSignaturePosition();
 
             if ($position === null) {
                 throw new AuthorizationException('Permintaan ini tidak memiliki tahap persetujuan aktif.');
@@ -366,6 +572,11 @@ class PurchaseRequest extends Model
             foreach ($request->signingPositions() as $position) {
                 if ($position !== SignaturePosition::User) {
                     $signatureData[$position->signatureField()] = null;
+                    $legacyStage = (string) ($request->approvalStep($position)['legacy_stage'] ?? '');
+
+                    if (filled($legacyStage)) {
+                        $signatureData[$legacyStage.'_signature'] = null;
+                    }
                 }
             }
 
@@ -396,7 +607,7 @@ class PurchaseRequest extends Model
                 continue;
             }
 
-            $signature = $this->getAttribute($position->signatureField());
+            $signature = $this->signatureValueFor($position);
 
             if (blank($signature) || $this->approvalHistories()
                 ->where('round', $this->approval_round)
@@ -476,6 +687,7 @@ class PurchaseRequest extends Model
             'status' => PurchaseRequestStatus::class,
             'approval_round' => 'integer',
             'approval_steps' => 'array',
+            'attachments' => 'array',
             'needed_at' => 'date',
             'issue_date' => 'date',
             'effective_date' => 'date',

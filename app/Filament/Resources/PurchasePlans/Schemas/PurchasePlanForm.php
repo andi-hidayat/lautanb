@@ -4,6 +4,9 @@ namespace App\Filament\Resources\PurchasePlans\Schemas;
 
 use App\Models\PurchasePlan;
 use App\Models\PurchasePlanItem;
+use App\Models\PurchaseRequestDocumentSetting;
+use App\Services\PurchasePlans\OrderNumberGenerator;
+use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Repeater;
@@ -12,6 +15,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
@@ -22,7 +26,99 @@ class PurchasePlanForm
     {
         return $schema
             ->components([
+                Grid::make(4)
+                    ->schema([
+                        Select::make('document_type')
+                            ->label('Order Type')
+                            ->options([
+                                'purchase_order' => 'Purchase Order',
+                                'service_order' => 'Service Order',
+                            ])
+                            ->default('purchase_order')
+                            ->required()
+                            ->live()
+                            ->afterStateUpdated(function (
+                                Get $get,
+                                Set $set,
+                                OrderNumberGenerator $generator,
+                                ?PurchasePlan $record = null,
+                            ): void {
+                                self::updateOrderNumberPreview($get, $set, $generator, $record);
+                            }),
+                        Select::make('division')
+                            ->label('Division')
+                            ->options(fn (): array => self::divisionOptions())
+                            ->default(fn (): ?string => auth()->user()?->division)
+                            ->visible(fn (Get $get): bool => $get('document_type') === 'service_order')
+                            ->required(fn (Get $get): bool => $get('document_type') === 'service_order')
+                            ->dehydrated(fn (Get $get): bool => $get('document_type') === 'service_order')
+                            ->live()
+                            ->afterStateUpdated(function (
+                                Get $get,
+                                Set $set,
+                                OrderNumberGenerator $generator,
+                                ?PurchasePlan $record = null,
+                            ): void {
+                                self::updateOrderNumberPreview($get, $set, $generator, $record);
+                            }),
+                        TextInput::make('order_number')
+                            ->label(fn (Get $get): string => self::documentLabel($get('document_type'), 'Number'))
+                            ->readOnly()
+                            ->dehydrated()
+                            ->default(function (
+                                Get $get,
+                                OrderNumberGenerator $generator,
+                                ?PurchasePlan $record = null,
+                            ): ?string {
+                                return $record === null
+                                    ? self::getOrderNumberPreview($get, $generator)
+                                    : $record->order_number;
+                            })
+                            ->helperText(fn (Get $get): string => self::orderNumberHelperText($get)),
+                        TextInput::make('order_date')
+                            ->label('Date')
+                            ->readOnly()
+                            ->dehydrated()
+                            ->default(fn (?PurchasePlan $record = null): ?string => $record === null ? now()->format('Y-m-d H:i:s') : null)
+                            ->extraAttributes([
+                                'wire:ignore' => true,
+                            ])
+                            ->extraInputAttributes([
+                                'x-data' => "realtimeClock('data.order_date')",
+                            ]),
+                    ])
+                    ->columnSpanFull(),
                 Grid::make(2)
+                    ->schema([
+                        TextInput::make('recipient_name')
+                            ->label('To')
+                            ->maxLength(255),
+                        TextInput::make('recipient_phone')
+                            ->label('Telp / Fax')
+                            ->maxLength(255),
+                        TextInput::make('attention')
+                            ->label('Attention')
+                            ->maxLength(255),
+                        Textarea::make('recipient_address')
+                            ->label('Address')
+                            ->rows(2),
+                    ])
+                    ->columnSpanFull(),
+                Grid::make(2)
+                    ->schema([
+                        Textarea::make('purpose')
+                            ->label('Purpose')
+                            ->rows(3)
+                            ->columnSpanFull(),
+                        TextInput::make('requisition_number')
+                            ->label('Requisition')
+                            ->maxLength(255),
+                        TextInput::make('quotation_number')
+                            ->label('Quotation No')
+                            ->maxLength(255),
+                    ])
+                    ->columnSpanFull(),
+                Grid::make(3)
                     ->schema([
                         Select::make('company')
                             ->label('Company')
@@ -32,12 +128,20 @@ class PurchasePlanForm
                             ])
                             ->default(fn (): ?string => auth()->user()?->company ?? 'lbi')
                             ->visible(fn (): bool => (bool) auth()->user()?->isStaff())
-                            ->required(),
-                        TextInput::make('purchase_item_name')
-                            ->label('Purchase Item Name')
                             ->required()
-                            ->maxLength(255)
-                            ->columnSpan(1),
+                            ->live()
+                            ->afterStateUpdated(function (
+                                Get $get,
+                                Set $set,
+                                OrderNumberGenerator $generator,
+                                ?PurchasePlan $record = null,
+                            ): void {
+                                self::updateOrderNumberPreview($get, $set, $generator, $record);
+                            }),
+                        TextInput::make('purchase_item_name')
+                            ->label('Project')
+                            ->required()
+                            ->maxLength(255),
                         Select::make('year')
                             ->label('Year')
                             ->options(array_combine(
@@ -45,27 +149,14 @@ class PurchasePlanForm
                                 range(date('Y'), date('Y') + 20),
                             ))
                             ->default((string) date('Y'))
-                            ->required()
-                            ->columnSpan(1),
+                            ->required(),
                     ])
                     ->columnSpanFull(),
-                Grid::make(2)
-                    ->schema([
-                        Textarea::make('description')
-                            ->label('Description')
-                            ->rows(10)
-                            ->columnSpan(1),
-                        Textarea::make('purpose')
-                            ->label('Purpose')
-                            ->rows(10)
-                            ->columnSpan(1),
-                    ])
-                    ->columnSpanFull(),
-
                 Repeater::make('items')
                     ->relationship()
-                    ->label('Items')
-                    ->addActionLabel('Add Item')
+                    ->label('Order Items')
+                    ->itemLabel(fn (int $index): string => 'No. '.($index + 1))
+                    ->addActionLabel('Add Order Item')
                     ->addAction(
                         fn (Action $action): Action => $action
                             ->button()
@@ -79,78 +170,140 @@ class PurchasePlanForm
                             ->visible(fn (Repeater $component): bool => count($component->getRawState() ?? []) > 1)
                     )
                     ->live()
-                    ->columns(2)
+                    ->columns(1)
                     ->schema([
-                        TextInput::make('item_name')
-                            ->label('Item Name')
-                            ->required()
-                            ->maxLength(255)
-                            ->columnSpan(1),
-                        TextInput::make('supplier_name')
-                            ->label('Supplier Name')
-                            ->required()
-                            ->maxLength(255)
-                            ->columnSpan(1),
-                        Grid::make(3)
+                        Grid::make(6)
                             ->schema([
-                                TextInput::make('unit_price')
-                                    ->label('Unit Price')
+                                TextInput::make('item_name')
+                                    ->label('Description')
                                     ->required()
-                                    ->numeric(0, ',', '.')
-                                    ->prefix('Rp')
-                                    ->live(onBlur: false)
-                                    ->afterStateUpdated(function (Get $get, Set $set): void {
-                                        self::updateItemTotal($get, $set);
-                                    }),
-
+                                    ->maxLength(255)
+                                    ->columnSpan(2),
                                 TextInput::make('quantity')
-                                    ->label('Quantity')
+                                    ->label('Qty')
                                     ->required()
-                                    ->numeric(0, ',', '.')
+                                    ->numeric()
                                     ->minValue(1)
                                     ->default(1)
                                     ->live(onBlur: false)
                                     ->afterStateUpdated(function (Get $get, Set $set): void {
                                         self::updateItemTotal($get, $set);
                                     }),
-
+                                TextInput::make('unit')
+                                    ->label('Satuan')
+                                    ->maxLength(50),
+                                TextInput::make('unit_price')
+                                    ->label('Price')
+                                    ->required()
+                                    ->numeric()
+                                    ->prefix('Rp')
+                                    ->live(onBlur: false)
+                                    ->afterStateUpdated(function (Get $get, Set $set): void {
+                                        self::updateItemTotal($get, $set);
+                                    }),
                                 TextInput::make('total_cost')
                                     ->label('Total Price')
                                     ->required()
-                                    ->numeric(0, ',', '.')
+                                    ->numeric()
                                     ->prefix('Rp')
                                     ->disabled()
                                     ->dehydrated(),
                             ])
+                            ->columns(['default' => 1, 'md' => 6])
                             ->columnSpanFull(),
-                        FileUpload::make('attachment')
-                            ->label('Picture')
-                            ->openable()
-                            ->columnSpanFull(),
-                        Textarea::make('spesification')
-                            ->label('Spesification')
-                            ->rows(8)
+                        Section::make('Lampiran')
+                            ->description('Unggah gambar JPG atau PNG dan dokumen PDF secara terpisah; maksimal 10 MB per file.')
+                            ->collapsible()
+                            ->collapsed()
+                            ->schema([
+                                Grid::make(1)
+                                    ->schema([
+                                        FileUpload::make('image_attachments')
+                                            ->label('Lampiran Gambar')
+                                            ->multiple()
+                                            ->image()
+                                            ->disk('local')
+                                            ->visibility('private')
+                                            ->directory('purchase-plan-item-attachments/'.auth()->id())
+                                            ->acceptedFileTypes(['image/jpeg', 'image/png'])
+                                            ->maxSize(10240)
+                                            ->openable()
+                                            ->downloadable()
+                                            ->previewable()
+                                            ->preventFilePathTampering(
+                                                allowFilePathUsing: fn (string $file, ?PurchasePlanItem $record): bool => self::isAllowedItemAttachmentPath(
+                                                    $file,
+                                                    $record,
+                                                    'image_attachments',
+                                                    ['jpg', 'jpeg', 'png'],
+                                                ),
+                                            ),
+                                        FileUpload::make('pdf_attachments')
+                                            ->label('Lampiran Dokumen PDF')
+                                            ->multiple()
+                                            ->disk('local')
+                                            ->visibility('private')
+                                            ->directory('purchase-plan-item-attachments/'.auth()->id())
+                                            ->acceptedFileTypes(['application/pdf'])
+                                            ->maxSize(10240)
+                                            ->openable()
+                                            ->downloadable()
+                                            ->previewable()
+                                            ->preventFilePathTampering(
+                                                allowFilePathUsing: fn (string $file, ?PurchasePlanItem $record): bool => self::isAllowedItemAttachmentPath(
+                                                    $file,
+                                                    $record,
+                                                    'pdf_attachments',
+                                                    ['pdf'],
+                                                ),
+                                            ),
+                                    ]),
+                            ])
                             ->columnSpanFull(),
                     ])
                     ->columnSpanFull(),
 
-                Grid::make(1)
+                Grid::make(2)
                     ->schema([
-                        TextEntry::make('total_required_cost_label')
+                        TextInput::make('tax_amount')
+                            ->label('PPN')
+                            ->numeric()
+                            ->minValue(0)
+                            ->prefix('Rp')
+                            ->default(0)
+                            ->live(),
+                        TextInput::make('pph_amount')
+                            ->label('PPh')
+                            ->numeric()
+                            ->minValue(0)
+                            ->prefix('Rp')
+                            ->default(0)
+                            ->live(),
+                    ])
+                    ->columnSpanFull(),
+                Grid::make(2)
+                    ->schema([
+                        TextEntry::make('grand_total_label')
                             ->hiddenLabel()
                             ->weight('bold')
                             ->size('lg')
-                            ->state('Total Required Cost')
+                            ->state('Total Price')
                             ->alignEnd(),
-                        TextEntry::make('items_total')
+                        TextEntry::make('grand_total')
                             ->hiddenLabel()
                             ->weight('bold')
                             ->size('lg')
                             ->state(fn (Get $get): string => PurchasePlan::formatRupiah(
-                                PurchasePlan::calculateItemsTotalCost($get('items')),
+                                PurchasePlan::calculateItemsTotalCost($get('items'))
+                                + (float) ($get('tax_amount') ?? 0)
+                                + (float) ($get('pph_amount') ?? 0),
                             ))
                             ->alignEnd(),
                     ])
+                    ->columnSpanFull(),
+                Textarea::make('special_comments')
+                    ->label('Comment')
+                    ->rows(4)
                     ->columnSpanFull(),
             ]);
     }
@@ -164,5 +317,111 @@ class PurchasePlanForm
             'unit_price' => $get('unit_price'),
             'quantity' => $get('quantity'),
         ]));
+    }
+
+    private static function documentLabel(mixed $documentType, string $suffix): string
+    {
+        return ($documentType === 'service_order' ? 'SO ' : 'PO ').$suffix;
+    }
+
+    private static function updateOrderNumberPreview(
+        Get $get,
+        Set $set,
+        OrderNumberGenerator $generator,
+        ?PurchasePlan $record,
+    ): void {
+        if ($record === null) {
+            $set('order_number', self::getOrderNumberPreview($get, $generator));
+        }
+    }
+
+    private static function getOrderNumberPreview(Get $get, OrderNumberGenerator $generator): ?string
+    {
+        $documentType = (string) ($get('document_type') ?? 'purchase_order');
+        $company = (string) ($get('company') ?? auth()->user()?->company ?? 'lbi');
+        $division = $documentType === 'purchase_order'
+            ? auth()->user()?->division
+            : (filled($get('division')) ? (string) $get('division') : null);
+
+        if ($documentType === 'service_order'
+            && ($division === null || ! PurchaseRequestDocumentSetting::query()
+                ->where('company', $company)
+                ->where('division', $division)
+                ->exists())) {
+            return null;
+        }
+
+        return $generator->preview(
+            $documentType,
+            $company,
+            CarbonImmutable::parse((string) ($get('order_date') ?? today()->toDateString())),
+            $division,
+        );
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private static function divisionOptions(): array
+    {
+        $user = auth()->user();
+
+        if ($user?->isStaff()) {
+            return PurchaseRequestDocumentSetting::DIVISIONS;
+        }
+
+        return array_intersect_key(
+            PurchaseRequestDocumentSetting::DIVISIONS,
+            array_flip($user?->allDivisions() ?? []),
+        );
+    }
+
+    private static function orderNumberHelperText(Get $get): string
+    {
+        if ($get('document_type') !== 'service_order') {
+            return filled(auth()->user()?->division)
+                ? 'Generated from order type, company, profile division, and date.'
+                : 'Generated from order type, company, and date.';
+        }
+
+        $division = $get('division');
+
+        if (blank($division)) {
+            return 'Select a division to generate the Service Order number.';
+        }
+
+        $settingExists = PurchaseRequestDocumentSetting::query()
+            ->where('company', (string) ($get('company') ?? auth()->user()?->company ?? 'lbi'))
+            ->where('division', (string) $division)
+            ->exists();
+
+        return $settingExists
+            ? 'Generated from order type, company, division, and date.'
+            : 'Document Setting for this company and division must be configured before creating the SO.';
+    }
+
+    /**
+     * Allow new uploads from the current user and retain the saved file on edits.
+     *
+     * @param  array<int, string>  $extensions
+     */
+    private static function isAllowedItemAttachmentPath(
+        string $file,
+        ?PurchasePlanItem $record,
+        string $attribute,
+        array $extensions,
+    ): bool {
+        $existingAttachments = $record?->getAttribute($attribute);
+        $existingAttachments = is_array($existingAttachments)
+            ? $existingAttachments
+            : [$existingAttachments];
+        $isExistingAttachment = in_array($file, $existingAttachments, true);
+        $isCurrentUserUpload = str_starts_with(
+            $file,
+            'purchase-plan-item-attachments/'.auth()->id().'/',
+        );
+
+        return ($isExistingAttachment || $isCurrentUserUpload)
+            && in_array(strtolower(pathinfo($file, PATHINFO_EXTENSION)), $extensions, true);
     }
 }

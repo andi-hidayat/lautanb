@@ -17,13 +17,20 @@ class PurchasePlansTable
     public static function configure(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query): Builder => $query->withSum('items', 'total_cost'))
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query
+                ->withSum('items', 'total_cost')
+                ->with(['createdBy:id,employee_id', 'createdBy.employee:id,name']))
             ->columns([
                 TextColumn::make('company')
                     ->badge()
                     ->visible(fn (): bool => (bool) auth()->user()?->isStaff()),
                 TextColumn::make('purchase_item_name')
                     ->label('Purchase Plan Name')
+                    ->searchable()
+                    ->sortable(),
+                TextColumn::make('createdBy.employee.name')
+                    ->label('Created By')
+                    ->default('-')
                     ->searchable()
                     ->sortable(),
                 TextColumn::make('year')

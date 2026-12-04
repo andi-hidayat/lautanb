@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\Employee;
+use App\Models\User;
 use Database\Seeders\EmployeeSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -17,7 +19,7 @@ class EmployeeSeederTest extends TestCase
         $seeder->run();
         $seeder->run();
 
-        $this->assertDatabaseCount('employees', 19);
+        $this->assertDatabaseCount('employees', 20);
         $this->assertDatabaseHas('employees', [
             'email' => 'selvi@gmail.com',
             'company' => 'lbi',
@@ -31,11 +33,37 @@ class EmployeeSeederTest extends TestCase
         ]);
         $this->assertDatabaseHas('employees', [
             'email' => 'sholeh@gmail.com',
-            'division' => 'hrga',
+            'division' => 'hr',
         ]);
         $this->assertDatabaseHas('employees', [
             'email' => 'akmal@gmail.com',
-            'division' => 'ops_crw',
+            'division' => 'operational',
         ]);
+    }
+
+    public function test_saving_an_employee_syncs_email_to_its_linked_user(): void
+    {
+        $employee = Employee::factory()->create();
+        $user = User::factory()->create([
+            'employee_id' => $employee->id,
+            'email' => 'old-email@example.test',
+        ]);
+
+        $employee->update(['email' => 'new-email@example.test']);
+
+        $this->assertSame('new-email@example.test', $user->fresh()->email);
+    }
+
+    public function test_saving_an_employee_repairs_a_stale_linked_user_email(): void
+    {
+        $employee = Employee::factory()->create();
+        $user = User::factory()->create([
+            'employee_id' => $employee->id,
+            'email' => 'stale-email@example.test',
+        ]);
+
+        $employee->update(['name' => 'Updated Employee']);
+
+        $this->assertSame($employee->email, $user->fresh()->email);
     }
 }

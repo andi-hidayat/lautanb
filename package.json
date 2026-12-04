@@ -17,6 +17,7 @@
         "@laravel/multiplex": "^0.4.1"
     },
     "dependencies": {
-        "@opencode/cli": "^2.0.30"
+        "@opencode/cli": "^2.0.30",
+        "pdfjs-dist": "^6.5.438"
     }
 }

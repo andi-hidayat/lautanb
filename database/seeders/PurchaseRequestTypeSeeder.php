@@ -55,7 +55,7 @@ class PurchaseRequestTypeSeeder extends Seeder
                 ['name' => 'Pengembalian Dana', 'sort_order' => 3],
             ],
 
-            'secretary' => [
+            'personal_assistant' => [
                 ['name' => 'Barang', 'sort_order' => 1],
                 ['name' => 'Jasa', 'sort_order' => 2],
                 ['name' => 'Entertainment', 'sort_order' => 3],
@@ -64,7 +64,6 @@ class PurchaseRequestTypeSeeder extends Seeder
 
             'hr' => $default,
             'ga' => $default,
-            'hrga' => $default,
             'marketing' => $default,
             'sales' => $default,
             'logistic' => $default,

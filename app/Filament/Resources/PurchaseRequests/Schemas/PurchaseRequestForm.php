@@ -4,6 +4,7 @@ namespace App\Filament\Resources\PurchaseRequests\Schemas;
 
 use App\Enums\PurchaseRequestStatus;
 use App\Enums\SignaturePosition;
+use App\Models\ProductComparison;
 use App\Models\PurchasePlan;
 use App\Models\PurchaseRequest;
 use App\Models\PurchaseRequestDocumentSetting;
@@ -11,11 +12,15 @@ use App\Models\PurchaseRequestItem;
 use App\Models\PurchaseRequestType;
 use App\Models\User;
 use Filament\Actions\Action;
+use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
+use Filament\Forms\Components\ToggleButtons;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Grid;
@@ -31,6 +36,10 @@ use Saade\FilamentAutograph\Forms\Components\SignaturePad;
 
 class PurchaseRequestForm
 {
+    private const IMAGE_ATTACHMENT_EXTENSIONS = ['jpg', 'jpeg', 'png'];
+
+    private const PDF_ATTACHMENT_EXTENSIONS = ['pdf'];
+
     public static function configure(Schema $schema): Schema
     {
         return $schema
@@ -44,13 +53,7 @@ class PurchaseRequestForm
                         }
 
                         $rejectorName = $record->rejector?->name ?? 'Approver';
-                        $stageName = match ($record->rejected_at_stage) {
-                            'finance' => 'Senior Finance',
-                            'accounting' => 'Accounting Staff',
-                            'accounting_spv' => 'Accounting SPV',
-                            'director' => 'Direktur',
-                            default => 'Approver',
-                        };
+                        $stageName = SignaturePosition::tryFrom((string) $record->rejected_at_stage)?->getLabel() ?? 'Approver';
                         $rejectedAt = $record->rejected_at ? $record->rejected_at->format('d M Y H:i') : '-';
                         $reason = e($record->rejection_reason ?? 'Tidak ada catatan alasan.');
                         $escapedRejectorName = e($rejectorName);
@@ -150,13 +153,13 @@ class PurchaseRequestForm
                                     ->dehydrated()
                                     ->hiddenLabel()
                                     ->prefix('Doc. Number')
-                                    ->default(fn (Get $get): ?string => self::currentDocumentSetting($get('requested_by'), $get('company'))?->document_number),
+                                    ->default(fn (Get $get): ?string => self::currentDocumentSetting($get('requested_by'), $get('company'), $get('division'))?->document_number),
                                 TextInput::make('revision_number')
                                     ->disabled()
                                     ->dehydrated()
                                     ->hiddenLabel()
                                     ->prefix('Rev. Number')
-                                    ->default(fn (Get $get): ?string => self::currentDocumentSetting($get('requested_by'), $get('company'))?->revision_number),
+                                    ->default(fn (Get $get): ?string => self::currentDocumentSetting($get('requested_by'), $get('company'), $get('division'))?->revision_number),
                                 TextInput::make('issue_date')
                                     ->disabled()
                                     ->dehydrated()
@@ -168,40 +171,88 @@ class PurchaseRequestForm
                                     ->dehydrated()
                                     ->hiddenLabel()
                                     ->prefix('Effective Date')
-                                    ->default(fn (Get $get): ?string => self::currentDocumentSetting($get('requested_by'), $get('company'))?->effective_date?->toDateString()),
+                                    ->default(fn (Get $get): ?string => self::currentDocumentSetting($get('requested_by'), $get('company'), $get('division'))?->effective_date?->toDateString()),
                                 TextInput::make('purchase_request_number')
                                     ->disabled()
                                     ->dehydrated()
                                     ->hiddenLabel()
                                     ->prefix('Number')
-                                    ->placeholder(fn (): string => blank(Auth::user()?->division)
+                                    ->placeholder(fn (Get $get): string => blank($get('division') ?? Auth::user()?->division)
                                         ? 'Divisi belum disetel'
                                         : 'Belum diatur')
-                                    ->default(fn (Get $get): ?string => self::previewPurchaseRequestNumber($get('requested_by'), $get('company'))),
+                                    ->default(fn (Get $get): ?string => self::previewPurchaseRequestNumber($get('requested_by'), $get('company'), $get('division'))),
                             ]),
                     ])
                     ->columnSpanFull(),
+
+                ToggleButtons::make('company')
+                    ->label('Ajukan Sebagai Perusahaan (Switcher):')
+                    ->options(fn (Get $get): array => self::purchaseRequestCompanyOptions($get('division')))
+                    ->default(fn (Get $get): ?string => self::defaultPurchaseRequestCompany($get('division')))
+                    ->required(fn (string $operation, Get $get): bool => $operation === 'create' && count(self::purchaseRequestCompanyOptions($get('division'))) > 1)
+                    ->inline()
+                    ->live()
+                    ->dehydrated()
+                    ->dehydratedWhenHidden()
+                    ->icons([
+                        'lbi' => 'heroicon-m-building-office',
+                        'lba' => 'heroicon-m-building-office-2',
+                    ])
+                    ->colors([
+                        'lbi' => 'info',
+                        'lba' => 'success',
+                    ])
+                    ->disabled(fn (string $operation, ?PurchaseRequest $record): bool => $operation !== 'create' || ! self::canEditRequesterFields($record))
+                    ->visible(fn (string $operation, ?PurchaseRequest $record, Get $get): bool => $operation === 'create' && count(self::purchaseRequestCompanyOptions($get('division'))) > 1)
+                    ->columnSpanFull()
+                    ->afterStateUpdated(function (Get $get, Set $set, ?string $state): void {
+                        $setting = self::currentDocumentSetting($get('requested_by'), $state, $get('division'));
+                        $set('document_number', $setting?->document_number);
+                        $set('revision_number', $setting?->revision_number);
+                        $set('effective_date', $setting?->effective_date?->toDateString());
+                        $set('purchase_request_number', $setting?->formatPurchaseRequestNumber());
+                        $set('purchase_tipe', null);
+                        $set('purchase_plan_ids', []);
+                    }),
+
+                ToggleButtons::make('division')
+                    ->label('Ajukan Sebagai Peran / Divisi (Switcher):')
+                    ->options(fn (Get $get, ?PurchaseRequest $record): array => self::purchaseRequestDivisionOptions($record, $get('requested_by')))
+                    ->default(fn (Get $get, ?PurchaseRequest $record): ?string => self::defaultPurchaseRequestDivision($record, $get('requested_by')))
+                    ->required(fn (string $operation, Get $get, ?PurchaseRequest $record): bool => $operation === 'create' && count(self::purchaseRequestDivisionOptions($record, $get('requested_by'))) > 1)
+                    ->inline()
+                    ->live()
+                    ->dehydrated()
+                    ->dehydratedWhenHidden()
+                    ->icons([
+                        'hr' => 'heroicon-m-user-group',
+                        'ga' => 'heroicon-m-building-office-2',
+                        'operational' => 'heroicon-m-cog-6-tooth',
+                        'crewing' => 'heroicon-m-users',
+                    ])
+                    ->colors([
+                        'hr' => 'info',
+                        'ga' => 'warning',
+                        'operational' => 'primary',
+                        'crewing' => 'success',
+                    ])
+                    ->disabled(fn (string $operation, ?PurchaseRequest $record): bool => $operation !== 'create' || ! self::canEditRequesterFields($record))
+                    ->visible(fn (string $operation, ?PurchaseRequest $record, Get $get): bool => $operation === 'create' && count(self::purchaseRequestDivisionOptions($record, $get('requested_by'))) > 1)
+                    ->columnSpanFull()
+                    ->afterStateUpdated(function (Get $get, Set $set, ?string $state): void {
+                        $company = self::selectedCompany(null, $get);
+                        $setting = self::currentDocumentSetting($get('requested_by'), $company, $state);
+                        $set('document_number', $setting?->document_number);
+                        $set('revision_number', $setting?->revision_number);
+                        $set('effective_date', $setting?->effective_date?->toDateString());
+                        $set('purchase_request_number', $setting?->formatPurchaseRequestNumber());
+                        $set('purchase_tipe', null);
+                    }),
 
                 TextInput::make('title')
                     ->label('Purchase Title')
                     ->disabled(fn (?PurchaseRequest $record): bool => ! self::canEditRequesterFields($record))
                     ->required(),
-                Select::make('company')
-                    ->label('Company')
-                    ->options(fn (): array => self::purchaseRequestCompanyOptions())
-                    ->default(fn (): ?string => self::defaultPurchaseRequestCompany())
-                    ->required()
-                    ->live()
-                    ->dehydrated()
-                    ->dehydratedWhenHidden()
-                    ->visible(fn (string $operation): bool => $operation === 'create' && count(self::purchaseRequestCompanyOptions()) > 1)
-                    ->afterStateUpdated(function (Get $get, Set $set, ?string $state): void {
-                        $setting = self::currentDocumentSetting($get('requested_by'), $state);
-                        $set('document_number', $setting?->document_number);
-                        $set('revision_number', $setting?->revision_number);
-                        $set('effective_date', $setting?->effective_date?->toDateString());
-                        $set('purchase_request_number', $setting?->formatPurchaseRequestNumber());
-                    }),
                 Select::make('requested_by')
                     ->relationship('requestedBy', 'email', fn ($query) => $query->with('employee'))
                     ->getOptionLabelUsing(fn ($value) => User::with('employee')->find($value)?->employee?->name)
@@ -232,6 +283,7 @@ class PurchaseRequestForm
                             : null;
                         $company = self::selectedCompany($record, $get);
                         $division = $record?->division
+                            ?? $get('division')
                             ?? $requestedBy?->division
                             ?? Auth::user()?->division;
 
@@ -254,27 +306,129 @@ class PurchaseRequestForm
                     })
                     ->native(false),
 
-                Textarea::make('description')
-                    ->rows(7)
-                    ->disabled(fn (?PurchaseRequest $record): bool => ! self::canEditRequesterFields($record))
+                Toggle::make('use_per_item_accounts')
+                    ->label('Gunakan rekening berbeda untuk setiap item')
+                    ->helperText('Aktif: rekening diisi per item. Mati: satu rekening digunakan untuk seluruh item.')
+                    ->default(false)
+                    ->formatStateUsing(fn (?PurchaseRequest $record): bool => $record?->account_payment_mode === 'per_item')
+                    ->live()
+                    ->visible(fn (?PurchaseRequest $record): bool => Auth::user()?->canUsePerItemPaymentAccounts()
+                        || $record?->account_payment_mode === 'per_item')
+                    ->disabled(fn (?PurchaseRequest $record): bool => ! self::canEditRequesterFields($record)
+                        || ! Auth::user()?->canUsePerItemPaymentAccounts())
+                    ->dehydrated()
+                    ->dehydratedWhenHidden()
+                    ->afterStateUpdated(function (bool $state, Get $get, Set $set): void {
+                        if ($state) {
+                            foreach (['pay_to', 'bank_merchant_name', 'account_number'] as $field) {
+                                $set($field, null);
+                            }
+
+                            return;
+                        }
+
+                        foreach ($get('items') ?? [] as $key => $item) {
+                            foreach (['pay_to', 'bank_merchant_name', 'account_number'] as $field) {
+                                $set("items.{$key}.{$field}", null);
+                            }
+                        }
+                    })
                     ->columnSpanFull(),
                 Grid::make(3)
                     ->schema([
                         TextInput::make('pay_to')
                             ->label('Pay To')
+                            ->visible(fn (Get $get, ?PurchaseRequest $record): bool => ! self::usesPerItemPaymentAccounts($get, $record))
+                            ->required(fn (Get $get, ?PurchaseRequest $record): bool => ! self::usesPerItemPaymentAccounts($get, $record))
                             ->disabled(fn (?PurchaseRequest $record): bool => ! self::canEditRequesterFields($record))
-                            ->required()
                             ->columnSpan(1),
                         TextInput::make('bank_merchant_name')
                             ->label('Bank / Merchant')
+                            ->visible(fn (Get $get, ?PurchaseRequest $record): bool => ! self::usesPerItemPaymentAccounts($get, $record))
+                            ->required(fn (Get $get, ?PurchaseRequest $record): bool => ! self::usesPerItemPaymentAccounts($get, $record))
                             ->disabled(fn (?PurchaseRequest $record): bool => ! self::canEditRequesterFields($record))
-                            ->required()
                             ->columnSpan(1),
                         TextInput::make('account_number')
                             ->label('Bank / Merchant Account Number')
+                            ->visible(fn (Get $get, ?PurchaseRequest $record): bool => ! self::usesPerItemPaymentAccounts($get, $record))
+                            ->required(fn (Get $get, ?PurchaseRequest $record): bool => ! self::usesPerItemPaymentAccounts($get, $record))
                             ->disabled(fn (?PurchaseRequest $record): bool => ! self::canEditRequesterFields($record))
-                            ->required()
                             ->columnSpan(1),
+                    ])
+                    ->columnSpanFull(),
+
+                Textarea::make('comment')
+                    ->label('Comment')
+                    ->rows(3)
+                    ->nullable()
+                    ->disabled(fn (?PurchaseRequest $record): bool => ! self::canEditRequesterFields($record))
+                    ->columnSpanFull(),
+
+                Section::make('Lampiran')
+                    ->description('PDF landscape akan dipaskan ke F4 portrait. Gambar ditata maksimal empat file per halaman F4.')
+                    ->collapsible()
+                    ->collapsed()
+                    ->visible(fn (?PurchaseRequest $record): bool => $record === null
+                        || self::canEditRequesterFields($record)
+                        || filled($record->attachments))
+                    ->schema([
+                        FileUpload::make('image_attachments')
+                            ->label('Lampiran Gambar')
+                            ->helperText('Unggah JPG atau PNG; maksimal 10 MB per file.')
+                            ->multiple()
+                            ->disk('local')
+                            ->visibility('private')
+                            ->directory(fn (): string => 'purchase-request-attachments/'.Auth::id())
+                            ->acceptedFileTypes(['image/jpeg', 'image/png'])
+                            ->maxSize(10240)
+                            ->openable()
+                            ->downloadable()
+                            ->previewable()
+                            ->formatStateUsing(fn (?PurchaseRequest $record): array => self::attachmentPathsByExtensions(
+                                $record?->attachments ?? [],
+                                self::IMAGE_ATTACHMENT_EXTENSIONS,
+                            ))
+                            ->preventFilePathTampering(
+                                allowFilePathUsing: fn (string $file, ?PurchaseRequest $record): bool => self::isAllowedAttachmentPath(
+                                    $file,
+                                    $record,
+                                    self::IMAGE_ATTACHMENT_EXTENSIONS,
+                                ),
+                            )
+                            ->disabled(fn (?PurchaseRequest $record): bool => ! self::canEditRequesterFields($record)),
+                        FileUpload::make('pdf_attachments')
+                            ->label('Lampiran Dokumen PDF')
+                            ->helperText('Unggah PDF; maksimal 10 MB per file.')
+                            ->multiple()
+                            ->disk('local')
+                            ->visibility('private')
+                            ->directory(fn (): string => 'purchase-request-attachments/'.Auth::id())
+                            ->acceptedFileTypes(['application/pdf'])
+                            ->maxSize(10240)
+                            ->openable()
+                            ->downloadable()
+                            ->previewable()
+                            ->formatStateUsing(fn (?PurchaseRequest $record): array => self::attachmentPathsByExtensions(
+                                $record?->attachments ?? [],
+                                self::PDF_ATTACHMENT_EXTENSIONS,
+                            ))
+                            ->preventFilePathTampering(
+                                allowFilePathUsing: fn (string $file, ?PurchaseRequest $record): bool => self::isAllowedAttachmentPath(
+                                    $file,
+                                    $record,
+                                    self::PDF_ATTACHMENT_EXTENSIONS,
+                                ),
+                            )
+                            ->disabled(fn (?PurchaseRequest $record): bool => ! self::canEditRequesterFields($record)),
+                        Select::make('purchase_plan_ids')
+                            ->label('Lampirkan PO / SO')
+                            ->helperText('Pilih PO atau SO yang Anda buat sendiri. Dokumen dan semua PDF lampiran item akan disertakan pada lampiran permintaan.')
+                            ->multiple()
+                            ->searchable()
+                            ->options(fn (Get $get): array => self::purchasePlanOptions(
+                                self::selectedCompany(null, $get),
+                            ))
+                            ->visible(fn (string $operation): bool => $operation === 'create'),
                     ])
                     ->columnSpanFull(),
 
@@ -298,6 +452,17 @@ class PurchaseRequestForm
                     )
                     ->live()
                     ->schema([
+                        Select::make('product_comparison_id')
+                            ->label('Import Selected Product Comparison')
+                            ->options(fn (Get $get): array => self::productComparisonOptions($get('../../company')))
+                            ->searchable()
+                            ->live()
+                            ->nullable()
+                            ->disabled(fn (?Model $record): bool => ! self::canEditRequesterFields($record))
+                            ->afterStateUpdated(function (mixed $state, Get $get, Set $set): void {
+                                self::fillItemFromProductComparison($state, $get, $set);
+                            })
+                            ->columnSpanFull(),
                         Grid::make(6)
                             ->schema([
                                 TextInput::make('item_required_name')
@@ -306,11 +471,15 @@ class PurchaseRequestForm
                                     ->disabled(fn (?Model $record): bool => ! self::canEditRequesterFields($record))
                                     ->maxLength(255)
                                     ->columnSpan(2),
+                                TextInput::make('supplier_name')
+                                    ->label('Supplier')
+                                    ->disabled(fn (?Model $record): bool => ! self::canEditRequesterFields($record))
+                                    ->maxLength(255),
                                 TextInput::make('unit_price')
                                     ->label('Unit Price')
                                     ->required()
                                     ->disabled(fn (?Model $record): bool => ! self::canEditRequesterFields($record))
-                                    ->numeric(0, ',', '.')
+                                    ->numeric()
                                     ->prefix('Rp')
                                     ->live(onBlur: false)
                                     ->afterStateUpdated(function (Get $get, Set $set): void {
@@ -322,7 +491,7 @@ class PurchaseRequestForm
                                     ->label('Quantity')
                                     ->required()
                                     ->disabled(fn (?Model $record): bool => ! self::canEditRequesterFields($record))
-                                    ->numeric(0, ',', '.')
+                                    ->numeric()
                                     ->minValue(1)
                                     ->default(1)
                                     ->live(onBlur: false)
@@ -330,20 +499,68 @@ class PurchaseRequestForm
                                         self::updateItemTotal($get, $set);
                                     })
                                     ->columnSpan(1),
-                                TextInput::make('reference')
-                                    ->label('Reference')
+                                TextInput::make('unit')
+                                    ->label('Unit')
                                     ->disabled(fn (?Model $record): bool => ! self::canEditRequesterFields($record))
-                                    ->nullable()
-                                    ->maxLength(255),
-
+                                    ->maxLength(50),
+                                TextInput::make('tax_amount')
+                                    ->label('PPN')
+                                    ->disabled(fn (?Model $record): bool => ! self::canEditRequesterFields($record))
+                                    ->numeric()
+                                    ->prefix('Rp')
+                                    ->live(onBlur: false)
+                                    ->afterStateUpdated(function (Get $get, Set $set): void {
+                                        self::updateItemTotal($get, $set);
+                                    }),
+                                TextInput::make('pph_amount')
+                                    ->label('PPh')
+                                    ->disabled(fn (?Model $record): bool => ! self::canEditRequesterFields($record))
+                                    ->numeric()
+                                    ->prefix('Rp')
+                                    ->live(onBlur: false)
+                                    ->afterStateUpdated(function (Get $get, Set $set): void {
+                                        self::updateItemTotal($get, $set);
+                                    }),
                                 TextInput::make('total_cost')
                                     ->label('Total Price')
                                     ->required()
-                                    ->numeric(0, ',', '.')
+                                    ->numeric()
                                     ->prefix('Rp')
                                     ->disabled()
                                     ->dehydrated()
                                     ->columnSpan(1),
+                                Hidden::make('shipping_cost'),
+                                TextInput::make('reference')
+                                    ->label('Reference')
+                                    ->maxLength(255)
+                                    ->disabled(fn (?Model $record): bool => ! self::canEditRequesterFields($record))
+                                    ->key(fn (Get $get): string => 'reference-'.($get('product_comparison_id') ?? 'none'))
+                                    ->columnSpanFull(),
+                            ]),
+                        Textarea::make('description')
+                            ->label('Keterangan')
+                            ->rows(2)
+                            ->nullable()
+                            ->disabled(fn (?Model $record): bool => ! self::canEditRequesterFields($record))
+                            ->columnSpanFull(),
+                        Grid::make(3)
+                            ->visible(fn (Get $get, ?Model $record): bool => self::usesPerItemPaymentAccounts($get, $record, '../../use_per_item_accounts'))
+                            ->schema([
+                                TextInput::make('pay_to')
+                                    ->label('Pay To')
+                                    ->required(fn (Get $get, ?Model $record): bool => self::usesPerItemPaymentAccounts($get, $record, '../../use_per_item_accounts'))
+                                    ->disabled(fn (?Model $record): bool => ! self::canEditRequesterFields($record)
+                                        || ! Auth::user()?->canUsePerItemPaymentAccounts()),
+                                TextInput::make('bank_merchant_name')
+                                    ->label('Bank / Merchant')
+                                    ->required(fn (Get $get, ?Model $record): bool => self::usesPerItemPaymentAccounts($get, $record, '../../use_per_item_accounts'))
+                                    ->disabled(fn (?Model $record): bool => ! self::canEditRequesterFields($record)
+                                        || ! Auth::user()?->canUsePerItemPaymentAccounts()),
+                                TextInput::make('account_number')
+                                    ->label('Bank / Merchant Account Number')
+                                    ->required(fn (Get $get, ?Model $record): bool => self::usesPerItemPaymentAccounts($get, $record, '../../use_per_item_accounts'))
+                                    ->disabled(fn (?Model $record): bool => ! self::canEditRequesterFields($record)
+                                        || ! Auth::user()?->canUsePerItemPaymentAccounts()),
                             ]),
                     ])
                     ->columnSpanFull(),
@@ -374,21 +591,66 @@ class PurchaseRequestForm
     public static function signatureSection(): Section
     {
         return Section::make('Signatures')
-            ->schema(fn (Get $get, ?PurchaseRequest $record = null): array => [
-                Grid::make()
-                    ->columns([
-                        'default' => 5,
-                        'md' => 5,
-                    ])
-                    ->extraAttributes([
-                        'class' => 'purchase-request-signatures-grid gap-6 md:gap-x-8',
-                    ])
-                    ->schema(array_map(
-                        fn (SignaturePosition $position): SignaturePad => self::signaturePad($position),
-                        SignaturePosition::allSigningCases(),
-                    )),
-            ])
+            ->schema(function (Get $get, ?PurchaseRequest $record = null): array {
+                $record = $record?->exists ? $record : null;
+                $positions = self::signingPositionsFor($record, $get);
+                $requestedById = $record?->requested_by ?? $get('requested_by');
+                $company = self::selectedCompany($record, $get);
+                $division = $record?->division ?? $get('division');
+
+                return [
+                    Grid::make()
+                        ->columns(1)
+                        ->extraAttributes([
+                            'class' => 'purchase-request-signatures-grid gap-y-8',
+                        ])
+                        ->schema(array_map(
+                            static fn (array $row): Grid => Grid::make()
+                                ->columns([
+                                    'default' => 1,
+                                    'sm' => min(2, count($row)),
+                                    'lg' => min(3, count($row)),
+                                    'xl' => count($row),
+                                ])
+                                ->extraAttributes([
+                                    'class' => 'purchase-request-signatures-row',
+                                    'data-signature-count' => (string) count($row),
+                                ])
+                                ->columnSpanFull()
+                                ->schema(array_map(
+                                    fn (SignaturePosition $position): SignaturePad => self::signaturePad(
+                                        $position,
+                                        $requestedById,
+                                        $record,
+                                        $company,
+                                        $division,
+                                    ),
+                                    $row,
+                                )),
+                            self::signatureRowsFor($positions),
+                        )),
+                ];
+            })
             ->columnSpanFull();
+    }
+
+    /**
+     * @param  array<int, SignaturePosition>  $positions
+     * @return array<int, array<int, SignaturePosition>>
+     */
+    private static function signatureRowsFor(array $positions): array
+    {
+        $positionCount = count($positions);
+
+        if ($positionCount === 0) {
+            return [];
+        }
+
+        if ($positionCount <= 5) {
+            return [$positions];
+        }
+
+        return array_chunk($positions, (int) ceil($positionCount / 2));
     }
 
     /**
@@ -426,17 +688,43 @@ class PurchaseRequestForm
             && $currentUser->canCreatePurchaseRequestsFor((string) $record->company);
     }
 
+    private static function usesPerItemPaymentAccounts(
+        Get $get,
+        ?Model $record,
+        string $statePath = 'use_per_item_accounts',
+    ): bool {
+        $request = $record instanceof PurchaseRequestItem
+            ? $record->purchaseRequest
+            : $record;
+
+        if (Auth::user()?->canUsePerItemPaymentAccounts()) {
+            $state = $get($statePath);
+
+            if ($state !== null) {
+                return (bool) $state;
+            }
+        }
+
+        return $request instanceof PurchaseRequest && $request->account_payment_mode === 'per_item';
+    }
+
     /**
      * Build the signature pad for the given position.
      */
-    private static function signaturePad(SignaturePosition $position): SignaturePad
-    {
+    private static function signaturePad(
+        SignaturePosition $position,
+        mixed $requestedById,
+        ?PurchaseRequest $record,
+        string $company,
+        ?string $division,
+    ): SignaturePad {
         return SignaturePad::make($position->signatureField())
-            ->label($position->getLabel())
-            ->visible(fn (Get $get, ?PurchaseRequest $record = null): bool => in_array(
+            ->label(fn (): string => self::signatureLabel(
                 $position,
-                self::signingPositionsFor($record, $get),
-                true,
+                $requestedById,
+                $record,
+                $company,
+                $division,
             ))
             ->exportBackgroundColor('#fff')
             ->undoable(false)
@@ -446,18 +734,19 @@ class PurchaseRequestForm
                 'style' => 'touch-action: none; -ms-touch-action: none;',
             ])
             ->extraFieldWrapperAttributes([
-                'class' => 'signature-pad-centered',
+                'class' => 'signature-pad-centered rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-gray-900',
             ])
             ->disabled(fn (Get $get, ?PurchaseRequest $record = null): bool => ! self::canSignPosition($position, $get, $record))
             ->helperText(fn (Get $get, ?PurchaseRequest $record = null): string => self::signatureHint($position, $get, $record))
             ->belowContent([
                 Placeholder::make($position->value.'_signer_name')
                     ->hiddenLabel()
-                    ->content(fn (Get $get, ?PurchaseRequest $record = null): string => self::signerName(
+                    ->content(fn (): string => self::signerName(
                         $position,
-                        $get('requested_by'),
+                        $requestedById,
                         $record,
-                        self::selectedCompany($record, $get),
+                        $company,
+                        $division,
                     ))
                     ->extraAttributes([
                         'class' => 'signature-pad-signer-name text-center font-semibold text-gray-950 dark:text-white',
@@ -472,7 +761,13 @@ class PurchaseRequestForm
                             return;
                         }
 
-                        $user = self::findUserForPosition($position, $get('requested_by'), $record);
+                        $user = self::findUserForPosition(
+                            $position,
+                            $requestedById,
+                            $record,
+                            $company,
+                            $division,
+                        );
                         $dataUrl = $user?->getSignatureDataUrl();
 
                         if (! $dataUrl) {
@@ -551,30 +846,37 @@ class PurchaseRequestForm
         mixed $requestedById,
         ?PurchaseRequest $record = null,
         ?string $company = null,
+        ?string $division = null,
     ): string {
         if ($position === SignaturePosition::User) {
-            $requesterName = User::with('employee')->find($requestedById)?->name;
+            $requesterId = $record?->requested_by ?? $requestedById;
+            $requesterName = filled($requesterId)
+                ? User::with('employee')->find($requesterId)?->name
+                : null;
 
-            return $requesterName ?? Auth::user()?->name ?? 'Nama belum tersedia';
+            return $requesterName
+                ?? ($record === null ? Auth::user()?->name : null)
+                ?? 'Nama belum tersedia';
         }
 
-        $step = self::approvalStepFor($position, $record, $requestedById, $company);
+        $step = self::approvalStepFor($position, $record, $requestedById, $company, $division);
 
         return $step === null
             ? 'Nama belum tersedia'
-            : PurchaseRequestDocumentSetting::signerNameForStep($step) ?? 'Nama belum tersedia';
+            : PurchaseRequestDocumentSetting::signerNameForStep($step, $company) ?? 'Nama belum tersedia';
     }
 
     /**
-     * @return array{stage: string, approver_type: string, position: ?string, division: ?string, signer_name: ?string}|null
+     * @return array{stage: string, approver_type: string, position: ?string, division: ?string, company?: ?string, signer_name: ?string}|null
      */
     private static function approvalStepFor(
         SignaturePosition $position,
         ?PurchaseRequest $record = null,
         mixed $requestedById = null,
         ?string $company = null,
+        ?string $division = null,
     ): ?array {
-        if ($record !== null) {
+        if ($record?->exists) {
             return $record->approvalStep($position);
         }
 
@@ -582,7 +884,7 @@ class PurchaseRequestForm
             ? User::with('employee')->find($requestedById)
             : Auth::user();
         $company ??= $requestedBy?->company;
-        $division = $requestedBy?->division;
+        $division ??= $requestedBy?->division;
 
         if (! $company || ! $division) {
             return null;
@@ -591,20 +893,49 @@ class PurchaseRequestForm
         return PurchaseRequestDocumentSetting::approvalStepFor($company, $division, $position);
     }
 
+    private static function signatureLabel(
+        SignaturePosition $position,
+        mixed $requestedById,
+        ?PurchaseRequest $record,
+        ?string $company,
+        ?string $division,
+    ): string {
+        if ($position === SignaturePosition::User) {
+            return $position->getLabel();
+        }
+
+        $step = self::approvalStepFor($position, $record, $requestedById, $company, $division);
+
+        if (! filled($step['company'] ?? null)) {
+            return $position->getLabel();
+        }
+
+        return implode('.', array_filter([
+            $step['division'] ?? null,
+            $step['position'] ?? null,
+            $step['company'],
+        ]));
+    }
+
     private static function userMatchesPosition(
         ?User $user,
         SignaturePosition $position,
         ?PurchaseRequest $record = null,
         mixed $requestedById = null,
         ?string $company = null,
+        ?string $division = null,
     ): bool {
         if ($user === null) {
             return false;
         }
 
-        $step = self::approvalStepFor($position, $record, $requestedById, $company);
+        $step = self::approvalStepFor($position, $record, $requestedById, $company, $division);
 
-        return $step !== null && PurchaseRequestDocumentSetting::stepMatchesUser($step, $user);
+        return $step !== null && PurchaseRequestDocumentSetting::stepMatchesUser(
+            $step,
+            $user,
+            $company,
+        );
     }
 
     /**
@@ -614,6 +945,8 @@ class PurchaseRequestForm
         SignaturePosition $position,
         mixed $requestedById = null,
         ?PurchaseRequest $record = null,
+        ?string $company = null,
+        ?string $division = null,
     ): ?User {
         $requester = $record?->requestedBy
             ?? ($requestedById && (int) $requestedById !== (int) Auth::id()
@@ -621,8 +954,9 @@ class PurchaseRequestForm
                 : Auth::user());
         $company = $record?->approval_flow === 'lba'
             ? 'lba'
-            : ($record?->company ?? $requester?->company);
-        $step = self::approvalStepFor($position, $record, $requestedById, $company);
+            : ($record?->company ?? $company ?? $requester?->company);
+        $division ??= $record?->division ?? $requester?->division;
+        $step = self::approvalStepFor($position, $record, $requestedById, $company, $division);
 
         if ($position === SignaturePosition::User && filled($requestedById)) {
             $user = User::with('employee')->find($requestedById);
@@ -633,7 +967,7 @@ class PurchaseRequestForm
         }
 
         $authUser = Auth::user();
-        if (self::userMatchesPosition($authUser, $position, $record, $requestedById, $company)
+        if (self::userMatchesPosition($authUser, $position, $record, $requestedById, $company, $division)
             && filled($authUser->signature_path)) {
             return $authUser;
         }
@@ -646,7 +980,7 @@ class PurchaseRequestForm
             return null;
         }
 
-        $users = self::usersForApprovalStep($step);
+        $users = self::usersForApprovalStep($step, $company);
         $userWithSignature = (clone $users)
             ->whereNotNull('signature_path')
             ->orderBy('id')
@@ -656,7 +990,7 @@ class PurchaseRequestForm
             return $userWithSignature;
         }
 
-        if (self::userMatchesPosition($authUser, $position, $record, $requestedById, $company)) {
+        if (self::userMatchesPosition($authUser, $position, $record, $requestedById, $company, $division)) {
             return $authUser;
         }
 
@@ -667,19 +1001,30 @@ class PurchaseRequestForm
      * @param  array<string, mixed>  $step
      * @return Builder<User>
      */
-    private static function usersForApprovalStep(array $step): Builder
+    private static function usersForApprovalStep(array $step, ?string $company = null): Builder
     {
         $query = User::query()->with('employee');
+        $expectedCompany = ($step['approver_type'] ?? null) === 'name'
+            ? ($step['company'] ?? null)
+            : ($step['company'] ?? $company);
 
         if (($step['approver_type'] ?? null) === 'name') {
             return $query->whereHas('employee', fn (Builder $employeeQuery): Builder => $employeeQuery
-                ->where('name', 'like', ($step['signer_name'] ?? '').'%'));
+                ->where('name', 'like', ($step['signer_name'] ?? '').'%')
+                ->when($expectedCompany !== null, fn (Builder $employeeQuery): Builder => $employeeQuery->where('company', $expectedCompany)));
         }
 
         if (($step['approver_type'] ?? null) === 'position') {
             return $query->whereHas('employee', fn (Builder $employeeQuery): Builder => $employeeQuery
                 ->where('position', $step['position'] ?? null)
-                ->where('division', $step['division'] ?? null));
+                ->when($step['division'] ?? null, fn (Builder $employeeQuery, string $division): Builder => $employeeQuery->where('division', $division))
+                ->when($expectedCompany !== null, fn (Builder $employeeQuery): Builder => $employeeQuery->where('company', $expectedCompany)));
+        }
+
+        if (($step['approver_type'] ?? null) === 'division') {
+            return $query->whereHas('employee', fn (Builder $employeeQuery): Builder => $employeeQuery
+                ->where('division', $step['division'] ?? null)
+                ->when($expectedCompany !== null, fn (Builder $employeeQuery): Builder => $employeeQuery->where('company', $expectedCompany)));
         }
 
         return $query->whereKey(null);
@@ -724,7 +1069,7 @@ class PurchaseRequestForm
                 if ($firstApprovalStatus === null || $record->status !== $firstApprovalStatus) {
                     return false;
                 }
-            } elseif ($record->status?->expectedSignaturePosition() !== $position) {
+            } elseif ($record->currentSignaturePosition() !== $position) {
                 return false;
             }
         }
@@ -829,14 +1174,257 @@ class PurchaseRequestForm
         $set('total_cost', PurchaseRequestItem::calculateTotalCost([
             'unit_price' => $get('unit_price'),
             'quantity' => $get('quantity'),
+            'shipping_cost' => $get('shipping_cost'),
+            'tax_amount' => $get('tax_amount'),
+            'pph_amount' => $get('pph_amount'),
         ]));
     }
 
-    private static function currentDocumentSetting(?int $requestedById = null, ?string $company = null): ?PurchaseRequestDocumentSetting
+    /**
+     * Combine the separate upload fields into the model's existing attachment list.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public static function mergeAttachmentUploadFields(array $data): array
+    {
+        $imageAttachments = self::normalizeAttachmentPaths($data['image_attachments'] ?? []);
+        $pdfAttachments = self::normalizeAttachmentPaths($data['pdf_attachments'] ?? []);
+
+        unset($data['image_attachments'], $data['pdf_attachments']);
+
+        $data['attachments'] = array_values(array_unique([
+            ...$imageAttachments,
+            ...$pdfAttachments,
+        ]));
+
+        return $data;
+    }
+
+    /**
+     * @param  array<int, string>  $extensions
+     * @return array<int, string>
+     */
+    private static function attachmentPathsByExtensions(mixed $paths, array $extensions): array
+    {
+        $paths = is_array($paths) ? $paths : (is_string($paths) ? [$paths] : []);
+
+        return array_values(array_filter(
+            $paths,
+            static fn (mixed $path): bool => is_string($path)
+                && in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), $extensions, true),
+        ));
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private static function normalizeAttachmentPaths(mixed $paths): array
+    {
+        $paths = is_array($paths) ? $paths : (is_string($paths) ? [$paths] : []);
+
+        return array_values(array_filter(
+            $paths,
+            static fn (mixed $path): bool => is_string($path) && filled($path),
+        ));
+    }
+
+    /**
+     * @param  array<int, string>  $extensions
+     */
+    private static function isAllowedAttachmentPath(
+        string $file,
+        ?PurchaseRequest $record,
+        array $extensions,
+    ): bool {
+        return str_starts_with(
+            $file,
+            'purchase-request-attachments/'.($record?->requested_by ?? Auth::id()).'/',
+        ) && in_array(strtolower(pathinfo($file, PATHINFO_EXTENSION)), $extensions, true);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private static function productComparisonOptions(mixed $company): array
+    {
+        if (! in_array($company, ['lbi', 'lba'], true)) {
+            return [];
+        }
+
+        return ProductComparison::query()
+            ->where('company', $company)
+            ->with('purchasePlanItem.purchasePlan')
+            ->latest('id')
+            ->get()
+            ->filter(fn (ProductComparison $comparison): bool => $comparison->isReadyForPurchaseRequest())
+            ->mapWithKeys(function (ProductComparison $comparison): array {
+                $selectedOffer = $comparison->selectedOffer();
+                $purchasePlanItem = $comparison->purchasePlanItem;
+
+                if ($selectedOffer === null || $purchasePlanItem === null) {
+                    return [];
+                }
+
+                $label = implode(' — ', array_filter([
+                    $comparison->title,
+                    $purchasePlanItem->item_name,
+                    $selectedOffer['supplier_name'] ?? null,
+                    filled($selectedOffer['quote_number'] ?? null) ? 'Quote '.$selectedOffer['quote_number'] : null,
+                ]));
+
+                return [$comparison->getKey() => $label];
+            })
+            ->all();
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private static function purchasePlanOptions(string $company): array
+    {
+        $user = Auth::user();
+
+        if ($user === null || ! $user->canCreatePurchaseRequestsFor($company)) {
+            return [];
+        }
+
+        return PurchasePlan::query()
+            ->where('company', $company)
+            ->where('created_by', $user->getKey())
+            ->whereIn('document_type', ['purchase_order', 'service_order'])
+            ->latest('order_date')
+            ->latest('id')
+            ->get(['id', 'document_type', 'order_number', 'purchase_item_name'])
+            ->mapWithKeys(fn (PurchasePlan $purchasePlan): array => [
+                $purchasePlan->getKey() => implode(' — ', array_filter([
+                    $purchasePlan->document_type === 'service_order' ? 'SO' : 'PO',
+                    $purchasePlan->order_number,
+                    $purchasePlan->purchase_item_name,
+                ])),
+            ])
+            ->all();
+    }
+
+    private static function fillItemFromProductComparison(mixed $comparisonId, Get $get, Set $set): void
+    {
+        if (! is_numeric($comparisonId)) {
+            return;
+        }
+
+        $company = $get('../../company');
+
+        if (! in_array($company, ['lbi', 'lba'], true)) {
+            return;
+        }
+
+        $comparison = ProductComparison::query()
+            ->where('company', $company)
+            ->with('purchasePlanItem.purchasePlan')
+            ->find((int) $comparisonId);
+
+        if ($comparison === null || ! $comparison->isReadyForPurchaseRequest()) {
+            return;
+        }
+
+        $selectedOffer = $comparison->selectedOffer();
+        $purchasePlanItem = $comparison->purchasePlanItem;
+
+        if ($selectedOffer === null || $purchasePlanItem === null) {
+            return;
+        }
+
+        $quantity = max(1, (int) ($purchasePlanItem->quantity ?? 1));
+        $unitPrice = (float) $selectedOffer['unit_price'];
+        $shippingCost = (float) ($selectedOffer['shipping_cost'] ?? 0);
+        $taxAmount = (float) ($selectedOffer['tax_amount'] ?? 0);
+
+        $set('item_required_name', $purchasePlanItem->item_name);
+        $set('supplier_name', (string) $selectedOffer['supplier_name']);
+        $set('unit', $purchasePlanItem->unit);
+        $set('unit_price', $unitPrice);
+        $set('quantity', $quantity);
+        $set('shipping_cost', $shippingCost);
+        $set('tax_amount', $taxAmount);
+        $set('reference', implode(' — ', array_filter([
+            $comparison->title,
+            filled($selectedOffer['quote_number'] ?? null) ? 'Quote '.$selectedOffer['quote_number'] : null,
+        ])));
+        $set('total_cost', PurchaseRequestItem::calculateTotalCost([
+            'unit_price' => $unitPrice,
+            'quantity' => $quantity,
+            'shipping_cost' => $shippingCost,
+            'tax_amount' => $taxAmount,
+            'pph_amount' => $get('pph_amount'),
+        ]));
+    }
+
+    public static function divisionLabels(): array
+    {
+        return [
+            'finance' => 'Finance',
+            'accounting' => 'Accounting',
+            'hr' => 'HR',
+            'ga' => 'GA',
+            'it' => 'IT',
+            'legal' => 'Legal',
+            'marketing' => 'Marketing',
+            'sales' => 'Sales',
+            'secretary' => 'Secretary',
+            'personal_assistant' => 'Personal Assistant',
+            'logistic' => 'Logistic',
+            'hse' => 'HSE',
+            'operational' => 'Operational',
+            'operational_fleet' => 'Operational Fleet',
+            'crewing' => 'Crewing',
+            'ops_crw' => 'Operations and Crewing',
+            'procurement' => 'Procurement',
+            'auditor' => 'Auditor',
+            'technical' => 'Technical',
+            'bod' => 'BOD',
+        ];
+    }
+
+    private static function purchaseRequestDivisionOptions(?PurchaseRequest $record = null, mixed $requestedById = null): array
+    {
+        if ($record?->division) {
+            $label = self::divisionLabels()[$record->division] ?? str($record->division)->upper()->value();
+
+            return [$record->division => $label];
+        }
+
+        $user = $requestedById ? User::with('employee')->find($requestedById) : Auth::user();
+        if (! $user) {
+            return [];
+        }
+
+        $divisions = $user->allDivisions();
+        $labels = self::divisionLabels();
+
+        $options = [];
+        foreach ($divisions as $div) {
+            $options[$div] = $labels[$div] ?? str($div)->upper()->value();
+        }
+
+        return $options;
+    }
+
+    private static function defaultPurchaseRequestDivision(?PurchaseRequest $record = null, mixed $requestedById = null): ?string
+    {
+        if ($record?->division) {
+            return $record->division;
+        }
+
+        $user = $requestedById ? User::with('employee')->find($requestedById) : Auth::user();
+
+        return $user?->division ?? ($user?->allDivisions()[0] ?? null);
+    }
+
+    private static function currentDocumentSetting(?int $requestedById = null, ?string $company = null, ?string $division = null): ?PurchaseRequestDocumentSetting
     {
         $requestedBy = $requestedById ? User::find($requestedById) : null;
-        $division = $requestedBy?->division ?? Auth::user()?->division;
-        $company ??= self::defaultPurchaseRequestCompany()
+        $division ??= $requestedBy?->division ?? Auth::user()?->division;
+        $company ??= self::defaultPurchaseRequestCompany($division)
             ?? $requestedBy?->company
             ?? Auth::user()?->company;
 
@@ -857,28 +1445,33 @@ class PurchaseRequestForm
      */
     private static function signingPositionsFor(?PurchaseRequest $record, Get $get): array
     {
+        if ($record?->exists) {
+            return $record->signingPositions();
+        }
+
         $requestedById = $record?->requested_by ?? $get('requested_by');
         $requester = $record?->requestedBy
             ?? ($requestedById && (int) $requestedById !== (int) Auth::id()
                 ? User::with('employee')->find($requestedById)
                 : Auth::user());
         $company = self::selectedCompany($record, $get);
-        $division = $record?->division ?? $requester?->division ?? '';
+        $division = $record?->division ?? $get('division') ?? $requester?->division ?? '';
 
         return PurchaseRequestDocumentSetting::signingPositionsFor($company, $division);
     }
 
-    private static function previewPurchaseRequestNumber(?int $requestedById = null, ?string $company = null): ?string
+    private static function previewPurchaseRequestNumber(?int $requestedById = null, ?string $company = null, ?string $division = null): ?string
     {
-        return self::currentDocumentSetting($requestedById, $company)?->formatPurchaseRequestNumber();
+        return self::currentDocumentSetting($requestedById, $company, $division)?->formatPurchaseRequestNumber();
     }
 
     /**
      * @return array<string, string>
      */
-    private static function purchaseRequestCompanyOptions(): array
+    private static function purchaseRequestCompanyOptions(?string $division = null): array
     {
         $user = Auth::user();
+        $targetDivision = $division ?? $user?->division;
 
         return collect([
             'lbi' => 'LBI - PT Lautan Berkah Internasional',
@@ -886,13 +1479,13 @@ class PurchaseRequestForm
         ])
             ->filter(fn (string $label, string $company): bool => $user !== null
                 && $user->canCreatePurchaseRequestsFor($company)
-                && ($company !== 'lba' || PurchaseRequestDocumentSetting::signingPositionsFor('lba', (string) $user->division) !== []))
+                && ($company !== 'lba' || ($targetDivision && PurchaseRequestDocumentSetting::signingPositionsFor('lba', (string) $targetDivision) !== [])))
             ->all();
     }
 
-    private static function defaultPurchaseRequestCompany(): ?string
+    private static function defaultPurchaseRequestCompany(?string $division = null): ?string
     {
-        $companies = array_keys(self::purchaseRequestCompanyOptions());
+        $companies = array_keys(self::purchaseRequestCompanyOptions($division));
         $userCompany = Auth::user()?->company;
 
         if (in_array($userCompany, $companies, true)) {
@@ -914,7 +1507,7 @@ class PurchaseRequestForm
             return $selectedCompany;
         }
 
-        return self::defaultPurchaseRequestCompany()
+        return self::defaultPurchaseRequestCompany($get('division'))
             ?? Auth::user()?->company
             ?? 'lbi';
     }

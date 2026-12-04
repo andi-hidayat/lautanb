@@ -24,12 +24,20 @@ class EmployeesTable
                     ->badge(),
                 TextColumn::make('company')
                     ->badge(),
+                TextColumn::make('additional_companies')
+                    ->label('Perusahaan Tambahan')
+                    ->badge()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('position')
                     ->label('Position')
                     ->badge()
                     ->formatStateUsing(fn (?string $state): ?string => filled($state) ? str($state)->replace('_', ' ')->title()->value() : null),
                 TextColumn::make('division')
                     ->badge(),
+                TextColumn::make('additional_divisions')
+                    ->label('Divisi Tambahan')
+                    ->badge()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('user.id')
                     ->label('Akun')
                     ->badge()

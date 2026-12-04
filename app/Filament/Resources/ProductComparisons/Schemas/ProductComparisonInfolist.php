@@ -20,9 +20,25 @@ class ProductComparisonInfolist
                     ->label('Description')
                     ->placeholder('-')
                     ->columnSpanFull(),
+                TextEntry::make('purchasePlanItem.purchasePlan.purchase_item_name')
+                    ->label('Purchase Plan')
+                    ->placeholder('-'),
+                TextEntry::make('purchasePlanItem.item_name')
+                    ->label('Purchase Plan Item')
+                    ->placeholder('-'),
+                TextEntry::make('purchasePlanItem.quantity')
+                    ->label('Requested Quantity')
+                    ->placeholder('-'),
+                TextEntry::make('purchasePlanItem.unit')
+                    ->label('Unit')
+                    ->placeholder('-'),
                 ViewEntry::make('comparison_matrix')
                     ->hiddenLabel()
                     ->view('filament.infolists.entries.product-comparison-matrix')
+                    ->columnSpanFull(),
+                TextEntry::make('selection_rationale')
+                    ->label('Reason for Selected Offer')
+                    ->placeholder('-')
                     ->columnSpanFull(),
                 TextEntry::make('created_at')
                     ->label('Created at')

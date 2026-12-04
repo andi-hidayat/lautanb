@@ -11,6 +11,7 @@ use App\Filament\Resources\PurchaseRequests\Schemas\PurchaseRequestInfolist;
 use App\Filament\Resources\PurchaseRequests\Tables\PurchaseRequestsTable;
 use App\Models\PurchaseRequest;
 use BackedEnum;
+use Filament\Navigation\NavigationItem;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -18,6 +19,8 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use UnitEnum;
+
+use function Filament\Support\original_request;
 
 class PurchaseRequestResource extends Resource
 {
@@ -28,6 +31,8 @@ class PurchaseRequestResource extends Resource
     protected static ?int $navigationSort = 3;
 
     protected static ?string $recordTitleAttribute = 'title';
+
+    protected static ?string $navigationLabel = 'Permintaan Aktif';
 
     public static function form(Schema $schema): Schema
     {
@@ -98,9 +103,37 @@ class PurchaseRequestResource extends Resource
     {
         return [
             'index' => ListPurchaseRequests::route('/'),
+            'overdue' => Pages\ListOverduePurchaseRequests::route('/overdue-director-signature'),
+            'completed' => Pages\ListCompletedPurchaseRequests::route('/completed'),
             'create' => CreatePurchaseRequest::route('/create'),
             'view' => ViewPurchaseRequest::route('/{record}'),
             'edit' => EditPurchaseRequest::route('/{record}/edit'),
         ];
+    }
+
+    public static function getNavigationItems(): array
+    {
+        return [
+            ...parent::getNavigationItems(),
+            NavigationItem::make('Direksi tertunda > 7 hari')
+                ->key(static::class.'.overdue')
+                ->group(static::getNavigationGroup())
+                ->icon(Heroicon::OutlinedClock)
+                ->sort(4)
+                ->url(static::getUrl('overdue'))
+                ->isActiveWhen(fn (): bool => original_request()->routeIs(static::getRouteBaseName().'.overdue')),
+            NavigationItem::make('Arsip permintaan')
+                ->key(static::class.'.completed')
+                ->group(static::getNavigationGroup())
+                ->icon(Heroicon::OutlinedArchiveBox)
+                ->sort(5)
+                ->url(static::getUrl('completed'))
+                ->isActiveWhen(fn (): bool => original_request()->routeIs(static::getRouteBaseName().'.completed')),
+        ];
+    }
+
+    public static function getNavigationItemActiveRoutePattern(): string|array
+    {
+        return static::getRouteBaseName().'.index';
     }
 }

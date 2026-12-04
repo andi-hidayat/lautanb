@@ -1,16 +1,25 @@
+@php
+    $products = array_values($record->products ?? []);
+@endphp
+
 <div class="overflow-x-auto">
     <table class="w-full min-w-max divide-y divide-gray-200 text-sm dark:divide-white/10">
         <thead class="bg-gray-50 dark:bg-white/5">
             <tr>
                 <th scope="col" class="px-4 py-3 text-start font-semibold text-gray-950 dark:text-white">
-                    Technical Specification
+                    Comparison Criteria
                 </th>
-                @foreach ($record->products ?? [] as $product)
+                @foreach ($products as $product)
                     <th scope="col" class="px-4 py-3 text-start font-semibold text-gray-950 dark:text-white">
                         <span class="block">{{ $product['product_name'] ?? 'Product' }}</span>
                         @if (filled($product['supplier_name'] ?? null))
                             <span class="mt-1 block font-normal text-gray-500 dark:text-gray-400">
                                 {{ $product['supplier_name'] }}
+                            </span>
+                        @endif
+                        @if ($product['is_selected'] ?? false)
+                            <span class="mt-1 inline-flex rounded-full bg-success-50 px-2 py-0.5 text-xs font-medium text-success-700 dark:bg-success-400/10 dark:text-success-400">
+                                Selected Offer
                             </span>
                         @endif
                     </th>
@@ -23,7 +32,7 @@
                     <th scope="row" class="px-4 py-3 text-start font-medium text-gray-950 dark:text-white">
                         {{ $row['name'] }}
                     </th>
-                    @foreach ($record->products ?? [] as $index => $product)
+                    @foreach ($products as $index => $product)
                         <td class="px-4 py-3 text-gray-700 dark:text-gray-300">
                             {{ $row['values'][$index] ?? '-' }}
                         </td>
@@ -32,10 +41,10 @@
             @empty
                 <tr>
                     <td
-                        colspan="{{ count($record->products ?? []) + 1 }}"
+                        colspan="{{ count($products) + 1 }}"
                         class="px-4 py-3 text-center text-gray-500 dark:text-gray-400"
                     >
-                        No technical specifications have been added.
+                        No comparison criteria or offer details have been added.
                     </td>
                 </tr>
             @endforelse
@@ -43,7 +52,7 @@
                 <th scope="row" class="px-4 py-3 text-start font-medium text-gray-950 dark:text-white">
                     Product Attachments
                 </th>
-                @foreach ($record->products ?? [] as $product)
+                @foreach ($products as $product)
                     <td class="px-4 py-3">
                         <div class="flex flex-wrap gap-2">
                             @php

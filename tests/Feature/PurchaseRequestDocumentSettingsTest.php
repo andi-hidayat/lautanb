@@ -12,6 +12,7 @@ use App\Models\Employee;
 use App\Models\PurchaseRequest;
 use App\Models\PurchaseRequestDocumentSetting;
 use App\Models\User;
+use Database\Seeders\PurchaseRequestDocumentSettingSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -49,6 +50,7 @@ class PurchaseRequestDocumentSettingsTest extends TestCase
             'document_number' => 'FRM-IT-UPDATED',
             'revision_number' => '03',
             'effective_date' => '2026-06-01',
+            'number_prefix' => 'CUSTOM/IT',
         ]);
 
         $this->createPurchaseRequest($itUser, 'IT request two');
@@ -61,9 +63,9 @@ class PurchaseRequestDocumentSettingsTest extends TestCase
             'division' => 'it',
             'document_number' => 'FRM-IT',
             'revision_number' => '02',
-            'issue_date' => '2026-06-15',
-            'effective_date' => '2026-01-01',
-            'purchase_request_number' => 'PR/IT/2026/0001',
+            'issue_date' => '2026-06-15 00:00:00',
+            'effective_date' => '2026-01-01 00:00:00',
+            'purchase_request_number' => '001/LBI/IT/VI/26',
         ]);
 
         $this->assertDatabaseHas('purchase_requests', [
@@ -71,16 +73,16 @@ class PurchaseRequestDocumentSettingsTest extends TestCase
             'division' => 'it',
             'document_number' => 'FRM-IT-UPDATED',
             'revision_number' => '03',
-            'issue_date' => '2026-06-15',
-            'effective_date' => '2026-06-01',
-            'purchase_request_number' => 'PR/IT/2026/0002',
+            'issue_date' => '2026-06-15 00:00:00',
+            'effective_date' => '2026-06-01 00:00:00',
+            'purchase_request_number' => '002/LBI/IT/VI/26',
         ]);
 
         $this->assertDatabaseHas('purchase_requests', [
             'title' => 'Finance request',
             'division' => 'finance',
             'document_number' => 'FRM-FINANCE',
-            'purchase_request_number' => 'PR/FINANCE/2026/0001',
+            'purchase_request_number' => '001/LBI/FIN/VI/26',
         ]);
     }
 
@@ -98,8 +100,8 @@ class PurchaseRequestDocumentSettingsTest extends TestCase
             'company' => 'lba',
             'approval_flow' => 'lba',
             'division' => 'finance',
-            'status' => PurchaseRequestStatus::PendingFinanceSeniorLba->value,
-            'purchase_request_number' => 'PR/LBA/FINANCE/2026/0001',
+            'status' => PurchaseRequestStatus::PendingFinanceLba->value,
+            'purchase_request_number' => '001/LBA/FIN/VI/26',
         ]);
     }
 
@@ -181,6 +183,59 @@ class PurchaseRequestDocumentSettingsTest extends TestCase
         $this->assertDatabaseCount('purchase_requests', 0);
     }
 
+    public function test_document_settings_are_seeded_for_every_division_with_a_default_approval_route_without_overwriting_existing_settings(): void
+    {
+        $this->travelTo('2026-11-29 10:00:00');
+        $customSetting = $this->configureDivisionDocuments('it');
+        $customSetting->update([
+            'document_number' => 'CUSTOM-FRM-IT',
+            'revision_number' => '09',
+            'effective_date' => '2025-02-01',
+            'number_prefix' => 'CUSTOM/IT',
+            'next_number' => 42,
+            'sequence_year' => 2026,
+        ]);
+        $expectedSettings = collect(['lbi', 'lba'])
+            ->flatMap(fn (string $company): array => collect(array_keys(PurchaseRequestDocumentSetting::DIVISIONS))
+                ->filter(fn (string $division): bool => PurchaseRequestDocumentSetting::defaultApprovalStepsFor($company, $division) !== [])
+                ->map(fn (string $division): string => $company.'|'.$division)
+                ->all())
+            ->sort()
+            ->values()
+            ->all();
+
+        $this->seed(PurchaseRequestDocumentSettingSeeder::class);
+        $this->seed(PurchaseRequestDocumentSettingSeeder::class);
+
+        $actualSettings = PurchaseRequestDocumentSetting::query()
+            ->get(['company', 'division'])
+            ->map(fn (PurchaseRequestDocumentSetting $setting): string => $setting->company.'|'.$setting->division)
+            ->sort()
+            ->values()
+            ->all();
+
+        $this->assertSame($expectedSettings, $actualSettings);
+        $this->assertDatabaseHas('purchase_request_document_settings', [
+            'company' => 'lbi',
+            'division' => 'it',
+            'document_number' => 'CUSTOM-FRM-IT',
+            'revision_number' => '09',
+            'effective_date' => '2025-02-01',
+            'number_prefix' => 'CUSTOM/IT',
+            'next_number' => 42,
+            'sequence_year' => 2026,
+        ]);
+        $this->assertDatabaseHas('purchase_request_document_settings', [
+            'company' => 'lba',
+            'division' => 'operational',
+            'document_number' => 'FRM-OPERATIONAL',
+            'revision_number' => '02',
+            'effective_date' => '2026-01-01',
+            'number_prefix' => 'PR/LBA/OPERATIONAL',
+            'next_number' => 1,
+        ]);
+    }
+
     public function test_only_staff_can_manage_document_settings(): void
     {
         $regularUser = $this->userInDivision('it');
@@ -241,6 +296,7 @@ class PurchaseRequestDocumentSettingsTest extends TestCase
                 'revision_number' => '01',
                 'effective_date' => '2026-01-01',
                 'number_prefix' => 'PR/IT',
+                'service_order_next_number' => 4,
                 'approval_steps' => $approvalSteps,
             ])
             ->call('create')
@@ -259,6 +315,7 @@ class PurchaseRequestDocumentSettingsTest extends TestCase
             'effective_date' => '2026-01-01',
             'number_prefix' => 'PR/IT',
             'next_number' => 1,
+            'service_order_next_number' => 4,
         ]);
 
         Livewire::test(CreatePurchaseRequestDocumentSetting::class)
@@ -273,6 +330,37 @@ class PurchaseRequestDocumentSettingsTest extends TestCase
             ->assertHasFormErrors(['number_prefix']);
 
         $this->assertDatabaseCount('purchase_request_document_settings', 1);
+    }
+
+    public function test_document_setting_saves_the_configured_next_service_order_number(): void
+    {
+        $adminEmployee = Employee::factory()->create([
+            'company' => 'lbi',
+            'role' => 'admin',
+            'division' => 'it',
+        ]);
+        $this->actingAs(User::factory()->create([
+            'employee_id' => $adminEmployee->id,
+        ]));
+
+        Livewire::test(CreatePurchaseRequestDocumentSetting::class)
+            ->assertFormFieldExists('service_order_next_number')
+            ->fillForm([
+                'division' => 'it',
+                'document_number' => 'FRM-IT',
+                'revision_number' => '01',
+                'effective_date' => '2026-01-01',
+                'number_prefix' => 'PR/IT',
+                'service_order_next_number' => 4,
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $this->assertDatabaseHas('purchase_request_document_settings', [
+            'company' => 'lbi',
+            'division' => 'it',
+            'service_order_next_number' => 4,
+        ]);
     }
 
     public function test_admin_cannot_save_a_workflow_that_does_not_start_with_the_requester(): void

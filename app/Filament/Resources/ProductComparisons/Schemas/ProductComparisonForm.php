@@ -2,14 +2,19 @@
 
 namespace App\Filament\Resources\ProductComparisons\Schemas;
 
+use App\Models\PurchasePlanItem;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
+use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 
 class ProductComparisonForm
@@ -26,7 +31,31 @@ class ProductComparisonForm
                     ])
                     ->default(fn (): ?string => auth()->user()?->company ?? 'lbi')
                     ->visible(fn (): bool => (bool) auth()->user()?->isStaff())
-                    ->required(),
+                    ->required()
+                    ->live()
+                    ->afterStateUpdated(function (mixed $state, Get $get, Set $set): void {
+                        $purchasePlanItemId = $get('purchase_plan_item_id');
+
+                        if (! filled($purchasePlanItemId)) {
+                            return;
+                        }
+
+                        $company = self::effectiveCompany($state);
+                        $sourceIsAvailable = PurchasePlanItem::query()
+                            ->whereKey($purchasePlanItemId)
+                            ->whereHas('purchasePlan', fn (Builder $query) => $query->where('company', $company))
+                            ->exists();
+
+                        if (! $sourceIsAvailable) {
+                            $set('purchase_plan_item_id', null);
+                        }
+                    }),
+                Select::make('purchase_plan_item_id')
+                    ->label('Purchase Plan Item')
+                    ->options(fn (Get $get): array => self::purchasePlanItemOptions($get('company')))
+                    ->searchable()
+                    ->required()
+                    ->live(),
                 TextInput::make('title')
                     ->label('Comparison Title')
                     ->required()
@@ -36,9 +65,14 @@ class ProductComparisonForm
                     ->label('Description')
                     ->rows(3)
                     ->columnSpanFull(),
+                Textarea::make('selection_rationale')
+                    ->label('Reason for Selected Offer')
+                    ->rows(3)
+                    ->required(fn (Get $get): bool => self::hasSelectedOffer($get('products')))
+                    ->columnSpanFull(),
                 Repeater::make('products')
-                    ->label('Products to Compare')
-                    ->addActionLabel('Add Product')
+                    ->label('Supplier Offers')
+                    ->addActionLabel('Add Supplier Offer')
                     ->minItems(2)
                     ->defaultItems(2)
                     ->reorderable(false)
@@ -52,9 +86,43 @@ class ProductComparisonForm
                             ->required()
                             ->maxLength(255),
                         TextInput::make('supplier_name')
-                            ->label('Supplier / Brand')
+                            ->label('Supplier')
+                            ->required()
                             ->maxLength(255),
-
+                        Grid::make(2)
+                            ->schema([
+                                TextInput::make('unit_price')
+                                    ->label('Quoted Unit Price')
+                                    ->required(fn (Get $get): bool => (bool) $get('is_selected'))
+                                    ->numeric(0, ',', '.')
+                                    ->minValue(0)
+                                    ->prefix('Rp'),
+                                TextInput::make('quote_number')
+                                    ->label('Quotation Number')
+                                    ->maxLength(255),
+                                DatePicker::make('quote_date')
+                                    ->label('Quotation Date'),
+                                DatePicker::make('valid_until')
+                                    ->label('Valid Until'),
+                                TextInput::make('shipping_cost')
+                                    ->label('Shipping Cost')
+                                    ->numeric(0, ',', '.')
+                                    ->minValue(0)
+                                    ->prefix('Rp'),
+                                TextInput::make('tax_amount')
+                                    ->label('Tax')
+                                    ->numeric(0, ',', '.')
+                                    ->minValue(0)
+                                    ->prefix('Rp'),
+                            ])
+                            ->columnSpanFull(),
+                        Toggle::make('is_selected')
+                            ->label('Select This Offer')
+                            ->live()
+                            ->afterStateUpdated(function (bool $state, Get $get, Set $set, Toggle $component): void {
+                                self::synchronizeSelectedOffer($get, $set, $component, $state);
+                            })
+                            ->columnSpanFull(),
                         Repeater::make('specifications')
                             ->label('Technical Specifications')
                             ->addActionLabel('Add Specification')
@@ -91,6 +159,87 @@ class ProductComparisonForm
                     ])
                     ->columnSpanFull(),
             ]);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private static function purchasePlanItemOptions(mixed $selectedCompany): array
+    {
+        $company = self::effectiveCompany($selectedCompany);
+
+        if (! in_array($company, ['lbi', 'lba'], true)) {
+            return [];
+        }
+
+        return PurchasePlanItem::query()
+            ->with('purchasePlan')
+            ->whereHas('purchasePlan', fn (Builder $query) => $query->where('company', $company))
+            ->latest('id')
+            ->get()
+            ->mapWithKeys(fn (PurchasePlanItem $item): array => [
+                $item->getKey() => implode(' — ', array_filter([
+                    $item->purchasePlan?->purchase_item_name,
+                    $item->item_name,
+                    $item->purchasePlan?->year,
+                ])),
+            ])
+            ->all();
+    }
+
+    private static function effectiveCompany(mixed $selectedCompany): ?string
+    {
+        if (auth()->user()?->isStaff()) {
+            return is_string($selectedCompany) ? $selectedCompany : null;
+        }
+
+        return auth()->user()?->company;
+    }
+
+    private static function hasSelectedOffer(mixed $products): bool
+    {
+        return is_array($products) && collect($products)->contains(
+            fn (mixed $offer): bool => is_array($offer) && (bool) ($offer['is_selected'] ?? false),
+        );
+    }
+
+    private static function synchronizeSelectedOffer(Get $get, Set $set, Toggle $component, bool $isSelected): void
+    {
+        if (! $isSelected) {
+            return;
+        }
+
+        $statePath = $component->getStatePath();
+
+        if (blank($statePath)) {
+            return;
+        }
+
+        $statePathSegments = explode('.', $statePath);
+        $productsSegmentIndex = array_search('products', $statePathSegments, true);
+
+        if ($productsSegmentIndex === false || ! isset($statePathSegments[$productsSegmentIndex + 1])) {
+            return;
+        }
+
+        $productsPath = implode('.', array_slice($statePathSegments, 0, $productsSegmentIndex + 1));
+        $products = $get($productsPath, true);
+
+        if (! is_array($products)) {
+            return;
+        }
+
+        $selectedProductKey = $statePathSegments[$productsSegmentIndex + 1];
+
+        foreach ($products as $productKey => &$product) {
+            if (is_array($product)) {
+                $product['is_selected'] = (string) $productKey === $selectedProductKey;
+            }
+        }
+
+        unset($product);
+
+        $set($productsPath, $products, true);
     }
 
     private static function synchronizeSpecificationName(Get $get, Set $set, Textarea $component): void

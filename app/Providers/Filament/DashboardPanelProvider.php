@@ -21,6 +21,7 @@ use Filament\View\PanelsRenderHook;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
+use Illuminate\Foundation\Vite;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\HtmlString;
@@ -203,7 +204,7 @@ class DashboardPanelProvider extends PanelProvider
                             return `${map.year}-${map.month}-${map.day} ${map.hour}:${map.minute}:${map.second}`;
                         }
 
-                        function createClockComponent() {
+                        function createClockComponent(statePath = 'data.needed_at') {
                             return {
                                 timer: null,
                                 update() {
@@ -216,7 +217,7 @@ class DashboardPanelProvider extends PanelProvider
 
                                     try {
                                         if (this.$wire && typeof this.$wire.set === 'function') {
-                                            this.$wire.set('data.needed_at', val, false);
+                                            this.$wire.set(statePath, val, false);
                                         }
                                     } catch (e) {}
                                 },
@@ -261,6 +262,11 @@ class DashboardPanelProvider extends PanelProvider
                     })();
                 </script>
                 HTML),
+        );
+
+        FilamentView::registerRenderHook(
+            PanelsRenderHook::SCRIPTS_AFTER,
+            fn (): HtmlString => app(Vite::class)(['resources/js/filament-dashboard.js']),
         );
     }
 

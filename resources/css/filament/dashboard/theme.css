@@ -2,7 +2,47 @@
 
 @source '../../../../app/Filament/**/*';
 @source '../../../../resources/views/filament/**/*';
+@source '../../../../resources/views/purchase-requests/**/*.blade.php';
 @source '../../../../vendor/saade/filament-autograph/resources/views/**/*.blade.php';
+
+.purchase-request-pdf-frame {
+    position: relative;
+    width: 100%;
+    height: 80vh;
+    min-height: 40vh;
+    max-height: 90vh;
+    overflow: hidden;
+    resize: vertical;
+    border: 1px solid var(--gray-200);
+    border-radius: 0.5rem;
+    background: var(--gray-100);
+}
+
+.dark .purchase-request-pdf-frame {
+    border-color: var(--gray-700);
+    background: var(--gray-800);
+}
+
+.purchase-request-pdf-scroll {
+    position: absolute;
+    inset: 0;
+    overflow: auto;
+}
+
+.purchase-request-pdf-viewer.pdfViewer {
+    display: flex;
+    min-height: 100%;
+    flex-direction: column;
+    align-items: center;
+}
+
+.purchase-request-pdf-viewer.pdfViewer .page:first-child {
+    margin-block-start: auto;
+}
+
+.purchase-request-pdf-viewer.pdfViewer .page:last-child {
+    margin-block-end: auto;
+}
 
 /* ===================== PRINT STYLES ===================== */
 @media print {
@@ -19,8 +59,66 @@
         max-width: 100% !important;
     }
 
+    .purchase-request-form-sheet-viewport {
+        overflow: visible !important;
+        border: 0 !important;
+        border-radius: 0 !important;
+        background: #fff !important;
+        box-shadow: none !important;
+    }
+
+    .purchase-request-form-sheet {
+        width: 90% !important;
+        min-width: 0 !important;
+        max-width: 90% !important;
+        margin: 0 auto !important;
+        overflow: visible !important;
+        background: #fff !important;
+        color: #111 !important;
+        font-size: 10px !important;
+        line-height: 1.35 !important;
+    }
+
+    .purchase-request-form-sheet table {
+        width: 100%;
+        table-layout: fixed;
+    }
+
+    .purchase-request-form-sheet th,
+    .purchase-request-form-sheet td {
+        overflow-wrap: anywhere;
+        padding: 4px !important;
+        border-color: #64748b !important;
+        background-color: #fff !important;
+        color: #111 !important;
+    }
+
+    .purchase-request-form-sheet .items-table thead th {
+        background-color: #e2e8f0 !important;
+    }
+
+    .purchase-request-form-sheet .totals-table {
+        width: 40% !important;
+        margin: 8px 0 8px auto;
+    }
+
+    .purchase-request-form-sheet .grand-total th,
+    .purchase-request-form-sheet .grand-total td {
+        background-color: #f1f5f9 !important;
+    }
+
+    .purchase-request-form-sheet .signature-grid {
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+
+    .purchase-request-form-sheet .signature-image {
+        filter: none !important;
+        mix-blend-mode: normal !important;
+    }
+
     @page {
-        size: A4 landscape;
+        size: A4 portrait;
         margin: 10mm;
     }
 }
@@ -31,6 +129,36 @@
 .purchase-request-signatures-display > .fi-sc {
     display: grid;
     grid-template-columns: var(--cols-default);
+}
+
+.purchase-request-signatures-row {
+    width: 100%;
+    margin-inline: auto;
+}
+
+.purchase-request-signatures-row[data-signature-count="3"] {
+    max-width: 70rem;
+}
+
+.purchase-request-signatures-row[data-signature-count="4"] {
+    max-width: 88rem;
+}
+
+.purchase-request-signatures-row[data-signature-count="5"] {
+    max-width: 106rem;
+}
+
+@media (max-width: 1024px) {
+    .purchase-request-archive-table .fi-ta-content-ctn {
+        max-width: 100%;
+        min-width: 0;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .purchase-request-archive-table .fi-ta-table {
+        min-width: 850px;
+    }
 }
 
 /* Center label and content for signature pads */
@@ -91,4 +219,21 @@
     width: 100%;
     justify-content: flex-end;
     margin-top: 0;
+}
+
+.purchase-plan-signature-pad {
+    width: 40%;
+    min-width: 20rem;
+    margin-left: auto;
+    justify-self: end;
+}
+
+.purchase-plan-signature-pad [x-data^="signaturePadFormComponent"] > canvas {
+    height: 9rem !important;
+    touch-action: none;
+}
+
+.purchase-plan-manual-signature-pad [x-data^="signaturePadFormComponent"] > canvas {
+    height: 20rem !important;
+    touch-action: none;
 }

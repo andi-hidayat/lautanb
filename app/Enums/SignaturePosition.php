@@ -2,30 +2,141 @@
 
 namespace App\Enums;
 
+use App\Services\Approval\ApprovalStepNormalizer;
 use Filament\Support\Contracts\HasColor;
 use Filament\Support\Contracts\HasLabel;
 
 /**
- * The available approval stages for purchase requests.
+ * Modular tuple approval stages for purchase requests.
  */
 enum SignaturePosition: string implements HasColor, HasLabel
 {
     case User = 'user';
-    case Finance = 'finance';
-    case Accounting = 'accounting';
-    case AccountingSpv = 'accounting_spv';
-    case Director = 'director';
-    case Reviewer = 'reviewer';
-    case FinanceLba = 'finance_lba';
-    case FinanceSeniorLba = 'finance_senior_lba';
-    case AccountingTax = 'accounting_tax';
-    case OpsFleetManager = 'ops_fleet_manager';
-    case DirectorOne = 'director1';
-    case DirectorTwo = 'director2';
-    case DirectorMain = 'director_main';
+
+    case HrLba = 'hr.lba';
+    case HrLbi = 'hr.lbi';
+    case LegalLba = 'legal.lba';
+    case LegalLbi = 'legal.lbi';
+    case ItLba = 'it.lba';
+    case ItLbi = 'it.lbi';
+    case PersonalAsistantLBA = 'personal_asistant.lba';
+    case PersonalAsistantLBI = 'personal_asistant.lbi';
+    case AccountingStaffLba = 'accounting.staff.lba';
+    case AccountingStaffLbi = 'accounting.staff.lbi';
+    case FinanceSeniorStaffLbi = 'finance.senior_staff.lbi';
+    case AccountingSupervisorLbi = 'accounting.supervisor.lbi';
+    case MarketingDirectorLba = 'marketing.director.lba';
+    case FinanceStaffLba = 'finance.staff.lba';
+    case OperationalStaffLba = 'operational.staff.lba';
+    case OperationalFleetManagerLba = 'operational_fleet.manager.lba';
+    case OperationalFleetDirectorLba = 'operational_fleet.director.lba';
+    case CrewingStaffLba = 'crewing.staff.lba';
+    case HrSupervisorLbi = 'hr.supervisor.lbi';
+    case MarketingStaffLba = 'marketing.staff.lba';
+    case ProcurementStaffLba = 'procurement.staff.lba';
+    case ProcurementStaffLbi = 'procurement.staff.lbi';
+    case MarketingManagerLbi = 'marketing.manager.lbi';
+    case PresidentDirectorLba = 'president_director.lba';
+    case PresidentDirectorLbi = 'president_director.lbi';
+
+    public function getLabel(): string
+    {
+        return match ($this) {
+            self::User => 'Submitted by',
+            self::HrLba => 'HR (LBA)',
+            self::HrLbi => 'HR (LBI)',
+            self::LegalLba => 'Legal (LBA)',
+            self::LegalLbi => 'Legal (LBI)',
+            self::ItLba => 'IT (LBA)',
+            self::ItLbi => 'IT (LBI)',
+            self::PersonalAsistantLBA => 'Personal Assistant (LBA)',
+            self::PersonalAsistantLBI => 'Personal Assistant (LBI)',
+            self::AccountingStaffLba => 'Accounting Staff (LBA)',
+            self::AccountingStaffLbi => 'Accounting Staff (LBI)',
+            self::FinanceSeniorStaffLbi => 'Senior Staff Finance (LBI)',
+            self::AccountingSupervisorLbi => 'Accounting Supervisor (LBI)',
+            self::MarketingDirectorLba => 'Marketing Director (LBA)',
+            self::FinanceStaffLba => 'Finance Staff (LBA)',
+            self::OperationalStaffLba => 'Operational Staff (LBA)',
+            self::OperationalFleetManagerLba => 'Operational & Fleet Manager (LBA)',
+            self::OperationalFleetDirectorLba => 'Operational & Fleet Director (LBA)',
+            self::CrewingStaffLba => 'Crewing Staff (LBA)',
+            self::HrSupervisorLbi => 'HR Supervisor (LBI)',
+            self::MarketingStaffLba => 'Marketing Staff (LBA)',
+            self::ProcurementStaffLba => 'Procurement Staff (LBA)',
+            self::ProcurementStaffLbi => 'Procurement Staff (LBI)',
+            self::MarketingManagerLbi => 'Marketing Manager (LBI)',
+            self::PresidentDirectorLba => 'President Director (LBA)',
+            self::PresidentDirectorLbi => 'President Director (LBI)',
+        };
+    }
+
+    public function getColor(): string
+    {
+        if ($this === self::User) {
+            return 'gray';
+        }
+
+        if (str_contains($this->value, 'director')) {
+            return 'primary';
+        }
+
+        if (str_contains($this->value, 'supervisor') || str_contains($this->value, 'manager')) {
+            return 'success';
+        }
+
+        if (str_contains($this->value, 'accounting')) {
+            return 'warning';
+        }
+
+        if (str_contains($this->value, 'finance')) {
+            return 'info';
+        }
+
+        return 'gray';
+    }
 
     /**
-     * Get all available approval stages.
+     * Get the purchase request database column that stores this position's signature.
+     */
+    public function signatureField(): string
+    {
+        return str_replace('.', '_', $this->value).'_signature';
+    }
+
+    /**
+     * Resolve a position from employee division, position, and company tuple.
+     */
+    public static function fromTuple(?string $division, ?string $position, ?string $company): ?self
+    {
+        $parts = array_filter(
+            [$division, $position, $company],
+            static fn (?string $value): bool => filled($value),
+        );
+
+        return self::tryFrom(implode('.', array_values($parts)));
+    }
+
+    /**
+     * Alias for backward compatibility.
+     */
+    public static function fromEmployeeTuple(?string $division, ?string $position, ?string $company): ?self
+    {
+        return self::fromTuple($division, $position, $company);
+    }
+
+    /**
+     * Resolve a configured approval step.
+     *
+     * @param  array<string, mixed>  $step
+     */
+    public static function fromApprovalStep(array $step, ?string $company = null): ?self
+    {
+        return ApprovalStepNormalizer::resolvePositionFromStep($step, $company);
+    }
+
+    /**
+     * Get all signing positions.
      *
      * @return array<int, self>
      */
@@ -34,54 +145,8 @@ enum SignaturePosition: string implements HasColor, HasLabel
         return self::cases();
     }
 
-    public function getLabel(): string
-    {
-        return match ($this) {
-            self::User => 'Submitted by',
-            self::Finance => 'Senior Finance',
-            self::Accounting => 'Accounting',
-            self::AccountingSpv => 'Accounting SPV',
-            self::Director => 'Director',
-            self::Reviewer => 'Reviewer',
-            self::FinanceLba => 'Finance LBA',
-            self::FinanceSeniorLba => 'Senior Finance',
-            self::AccountingTax => 'Accounting & Tax',
-            self::OpsFleetManager => 'OPS & Fleet Manager',
-            self::DirectorOne => 'Direktur 1',
-            self::DirectorTwo => 'Direktur 2',
-            self::DirectorMain => 'Direktur Utama',
-        };
-    }
-
-    public function getColor(): string
-    {
-        return match ($this) {
-            self::User => 'gray',
-            self::Finance => 'info',
-            self::Accounting => 'warning',
-            self::AccountingSpv => 'success',
-            self::Director => 'primary',
-            self::Reviewer => 'gray',
-            self::FinanceLba => 'info',
-            self::FinanceSeniorLba => 'info',
-            self::AccountingTax => 'warning',
-            self::OpsFleetManager => 'success',
-            self::DirectorOne => 'primary',
-            self::DirectorTwo => 'primary',
-            self::DirectorMain => 'primary',
-        };
-    }
-
     /**
-     * Get the purchase request column that stores this position's signature.
-     */
-    public function signatureField(): string
-    {
-        return $this->value.'_signature';
-    }
-
-    /**
-     * Get the position options for a select field.
+     * Get the position options for a select form field.
      *
      * @return array<string, string>
      */
@@ -89,10 +154,18 @@ enum SignaturePosition: string implements HasColor, HasLabel
     {
         $options = [];
 
-        foreach (self::allSigningCases() as $position) {
+        foreach (self::cases() as $position) {
             $options[$position->value] = $position->getLabel();
         }
 
         return $options;
+    }
+
+    /**
+     * Compatibility helper: all active cases in this enum follow the modular tuple format.
+     */
+    public function isLegacy(): bool
+    {
+        return false;
     }
 }

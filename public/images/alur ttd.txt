@@ -1,0 +1,77 @@
+LBA
+1. HR 
+
+hr -> finance.staff.lba -> finance.senior_staff.lbi -> accounting.supervisor.lbi -> president_director
+
+2. GA
+
+hr -> finance.staff.lba -> finance.senior_staff.lbi -> accounting.supervisor.lbi -> president_director
+
+3. ACC $ TAX
+
+accounting.staff.lba -> finance.senior_staff.lbi -> accounting.supervisor.lbi -> marketing.director.lba -> president_director
+
+3. Finance
+
+finance.staff.lba  -> finance.senior_staff.lbi -> accounting.supervisor.lbi -> marketing.director.lba -> president_director
+
+4. Legal
+
+legal -> finance.senior_staff.lbi -> accounting.supervisor.lbi -> president_director
+
+
+5. Operasional
+
+operational.staff.lba   -> finance.staff.lba -> finance.senior_staff.lbi -> accounting.supervisor.lbi-> operational_fleet.manager.lba-> operational_fleet.director.lba -> president_director
+
+6. Crewing
+
+crewing.staff.lba  -> finance.staff.lba -> finance.senior_staff.lbi -> hr.supervisor.lbi-> accounting.supervisor.lbi-> operational_fleet.manager.lba-> operational_fleet.director.lba -> president_director
+
+7. Marcom
+
+marketing.staff.lba -> finance.staff.lba -> finance.senior_staff.lbi -> accounting.supervisor.lbi-> marketing.director.lba->president_director
+
+8. Procurement
+
+Procurement.staff  -> finance.staff.lba -> finance.senior_staff.lbi -> accounting.supervisor.lbi-> operational_fleet.manager.lba-> president_director
+
+
+
+LBI
+1. HR 
+
+hr -> accounting.staff.lbi -> finance.senior_staff.lbi -> accounting.supervisor.lbi -> president_director
+
+2. GA
+
+hr -> accounting.staff.lbi -> finance.senior_staff.lbi -> accounting.supervisor.lbi -> president_director
+
+2. ACC $ TAX
+
+accounting.staff.lba -> finance.senior_staff.lbi -> accounting.supervisor.lbi -> president_director
+
+3. Finance
+
+accounting.staff.lbi-> finance.senior_staff.lbi -> accounting.supervisor.lbi -> president_director
+
+4. Legal
+
+legal ->accounting.staff.lba-> finance.senior_staff.lbi -> accounting.supervisor.lbi -> president_director
+
+
+5. Operasional
+
+operational.staff.lba -> accounting.staff.lbi -> finance.senior_staff.lbi -> accounting.supervisor.lbi-> operational_fleet.manager.lba-> president_director
+
+6. Crewing
+
+crewing.staff.lba  -> accounting.staff.lbi -> finance.senior_staff.lbi -> hr.supervisor.lbi-> accounting.supervisor.lbi-> operational_fleet.manager.lba-> president_director
+
+7. Marcom
+
+marketing.staff.lba -> accounting.staff.lbi -> finance.senior_staff.lbi -> accounting.supervisor.lbi-> marketing.manager.lbi->president_director
+
+8. Procurement
+
+Procurement.staff  -> accounting.staff.lbi -> finance.senior_staff.lbi -> accounting.supervisor.lbi-> operational_fleet.manager.lba-> president_director

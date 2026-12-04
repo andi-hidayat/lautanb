@@ -21,14 +21,14 @@ class IssuePurchaseRequestDocument
      *     issue_date: string,
      *     effective_date: string,
      *     purchase_request_number: string,
-     *     approval_steps: array<int, array{stage: string, approver_type: string, position: ?string, division: ?string, signer_name: ?string}>
+     *     approval_steps: array<int, array{stage: string, approver_type: string, position: ?string, division: ?string, company?: ?string, signer_name: ?string}>
      * }
      *
      * @throws ValidationException
      */
-    public function forCreator(User $creator, string $company): array
+    public function forCreator(User $creator, string $company, ?string $division = null): array
     {
-        $division = $creator->division;
+        $division = $division ?: $creator->division;
         $issueDate = today();
         $year = $issueDate->year;
 
@@ -46,6 +46,10 @@ class IssuePurchaseRequestDocument
             throw ValidationException::withMessages([
                 'data.title' => 'Akun Anda belum memiliki divisi. Hubungi admin untuk memperbarui data karyawan.',
             ]);
+        }
+
+        if (! $creator->canCreatePurchaseRequestsForDivision($division)) {
+            throw new AuthorizationException('Anda tidak diizinkan membuat PR untuk divisi ini.');
         }
 
         $setting = PurchaseRequestDocumentSetting::query()

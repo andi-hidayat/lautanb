@@ -16,6 +16,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use UnitEnum;
 
 class PurchasePlanResource extends Resource
@@ -26,13 +27,28 @@ class PurchasePlanResource extends Resource
 
     protected static ?int $navigationSort = 2;
 
+    public static function getNavigationLabel(): string
+    {
+        return 'Order Plan';
+    }
+
     public static function getNavigationGroup(): string|UnitEnum|null
     {
         return auth()->user()?->company === 'lba' ? 'LBA' : 'LBI';
     }
 
+    public static function canViewAny(): bool
+    {
+        $user = auth()->user();
+
+        return $user !== null
+            && ($user->isStaff()
+                || $user->employee?->position === 'president_director'
+                || $user->allCompanies() !== []);
+    }
+
     /**
-     * Restrict regular users to their company's purchase plans.
+     * Restrict users to purchase plans for companies they can access.
      *
      * @return Builder<PurchasePlan>
      */
@@ -41,11 +57,25 @@ class PurchasePlanResource extends Resource
         $query = parent::getEloquentQuery();
         $user = auth()->user();
 
-        if ($user?->isStaff()) {
+        if ($user?->isStaff() || $user?->employee?->position === 'president_director') {
             return $query;
         }
 
-        return $query->where('company', $user?->company ?? 'lbi');
+        $accessibleCompanies = collect(['lbi', 'lba'])
+            ->filter(fn (string $company): bool => $user?->belongsToCompany($company) ?? false)
+            ->values()
+            ->all();
+
+        return $accessibleCompanies === []
+            ? $query->whereRaw('1 = 0')
+            : $query->whereIn('company', $accessibleCompanies);
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return parent::canEdit($record)
+            && (! ($record instanceof PurchasePlan)
+                || $record->approval_status === PurchasePlan::APPROVAL_STATUS_PENDING);
     }
 
     public static function form(Schema $schema): Schema

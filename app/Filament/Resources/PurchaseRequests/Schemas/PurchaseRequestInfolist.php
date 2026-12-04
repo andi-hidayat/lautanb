@@ -6,17 +6,15 @@ use App\Enums\PurchaseRequestStatus;
 use App\Enums\SignaturePosition;
 use App\Filament\Resources\PurchaseRequests\Actions\PurchaseRequestApprovalActions;
 use App\Models\PurchaseRequest;
-use Filament\Infolists\Components\ImageEntry;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\RepeatableEntry\TableColumn;
 use Filament\Infolists\Components\TextEntry;
+use Filament\Infolists\Components\ViewEntry;
 use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\Grid;
-use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
-use Filament\Support\Enums\Alignment;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\HtmlString;
 
@@ -36,7 +34,7 @@ class PurchaseRequestInfolist
                                     return new HtmlString('');
                                 }
 
-                                $position = $record->status?->expectedSignaturePosition();
+                                $position = $record->currentSignaturePosition();
                                 $signerName = $position === null
                                     ? null
                                     : PurchaseRequestForm::signerName($position, $record->requested_by, $record);
@@ -106,70 +104,23 @@ class PurchaseRequestInfolist
                     ])
                     ->columnSpanFull(),
 
-                Section::make('Informasi Permintaan')
-                    ->schema([
-                        Grid::make(3)
-                            ->schema([
-                                TextEntry::make('title'),
-                                TextEntry::make('purchase_request_number')
-                                    ->label('Number')
-                                    ->placeholder('-'),
-                                TextEntry::make('status')
-                                    ->badge(),
-                                TextEntry::make('division')
-                                    ->label('Division')
-                                    ->badge()
-                                    ->placeholder('-'),
-                                TextEntry::make('document_number')
-                                    ->label('Doc. Number')
-                                    ->placeholder('-'),
-                                TextEntry::make('revision_number')
-                                    ->label('Rev. Number')
-                                    ->placeholder('-'),
-                                TextEntry::make('issue_date')
-                                    ->label('Issue Date')
-                                    ->date()
-                                    ->placeholder('-'),
-                                TextEntry::make('effective_date')
-                                    ->label('Effective Date')
-                                    ->date()
-                                    ->placeholder('-'),
-                                TextEntry::make('needed_at')
-                                    ->date()
-                                    ->placeholder('-'),
-                                TextEntry::make('requestedBy.email')
-                                    ->label('Requested by')
-                                    ->placeholder('-'),
-                                TextEntry::make('total_cost')
-                                    ->label('Total Cost')
-                                    ->prefix('Rp ')
-                                    ->numeric(),
-                            ]),
-                        TextEntry::make('description')
-                            ->placeholder('-')
-                            ->columnSpanFull(),
-                    ])
-                    ->columnSpanFull(),
-
-                Section::make('Tanda Tangan & Persetujuan')
-                    ->visible(fn (?PurchaseRequest $record): bool => $record !== null && ! $record->canBeApprovedBy(Auth::user()))
-                    ->schema(fn (?PurchaseRequest $record): array => [
-                        Grid::make()
-                            ->columns([
-                                'default' => 5,
-                                'md' => 5,
-                            ])
-                            ->extraAttributes([
-                                'class' => 'purchase-request-signatures-display',
-                            ])
-                            ->schema(array_map(
-                                fn (SignaturePosition $position): Group => self::signerSignatureColumn($position),
-                                $record?->signingPositions() ?? [],
-                            )),
-                    ])
+                ViewEntry::make('purchase_request_form')
+                    ->hiddenLabel()
+                    ->view('purchase-requests.form-sheet')
                     ->columnSpanFull(),
 
                 EmbeddedSchema::make('form')
+                    ->columnSpanFull(),
+
+                Section::make('Lampiran Dokumen')
+                    ->visible(fn (?PurchaseRequest $record): bool => $record !== null && filled($record->packetAttachmentPaths()))
+                    ->collapsed()
+                    ->schema([
+                        ViewEntry::make('attachments')
+                            ->hiddenLabel()
+                            ->state(fn (PurchaseRequest $record): array => $record->packetAttachmentPaths())
+                            ->view('purchase-requests.attachment-previews'),
+                    ])
                     ->columnSpanFull(),
 
                 Section::make('Riwayat Persetujuan & Revisi')
@@ -225,65 +176,6 @@ class PurchaseRequestInfolist
                             ]),
                     ])
                     ->columnSpanFull(),
-            ]);
-    }
-
-    private static function signerNameEntry(SignaturePosition $position): TextEntry
-    {
-        return TextEntry::make($position->value.'_signer_name')
-            ->hiddenLabel()
-            ->alignment(Alignment::Center)
-            ->state(function (PurchaseRequest $record) use ($position): string {
-                if ($position === SignaturePosition::User) {
-                    return $record->requestedBy?->name ?? 'Nama belum tersedia';
-                }
-
-                $latestApproval = $record->approvalHistories
-                    ->where('round', $record->approval_round)
-                    ->where('stage', $position->value)
-                    ->where('action', 'approved')
-                    ->last();
-
-                return $latestApproval?->actor?->name
-                    ?? PurchaseRequestForm::signerName($position, $record->requested_by, $record);
-            })
-            ->extraEntryWrapperAttributes([
-                'class' => 'w-full text-center',
-            ])
-            ->extraAttributes([
-                'class' => 'min-h-6 font-semibold text-gray-950 dark:text-white',
-            ]);
-    }
-
-    private static function signerSignatureColumn(SignaturePosition $position): Group
-    {
-        return Group::make([
-            TextEntry::make($position->value.'_signer_role')
-                ->hiddenLabel()
-                ->state(match ($position) {
-                    SignaturePosition::Accounting => 'Accounting (Staff)',
-                    default => $position->getLabel(),
-                })
-                ->alignment(Alignment::Center)
-                ->extraEntryWrapperAttributes([
-                    'class' => 'w-full text-center',
-                ])
-                ->extraAttributes([
-                    'class' => 'flex min-h-6 items-center justify-center font-semibold',
-                ]),
-            ImageEntry::make($position->signatureField())
-                ->hiddenLabel()
-                ->placeholder('Menunggu Persetujuan')
-                ->imageWidth(160)
-                ->imageHeight(80)
-                ->alignment(Alignment::Center)
-                ->extraEntryWrapperAttributes([
-                    'class' => 'w-full text-center',
-                ]),
-            self::signerNameEntry($position),
-        ])
-            ->extraAttributes([
-                'class' => 'purchase-request-signature-column flex flex-col items-stretch gap-1',
             ]);
     }
 }

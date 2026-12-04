@@ -24,6 +24,13 @@ class ProductComparisonsTable
                     ->label('Comparison')
                     ->searchable()
                     ->sortable(),
+                TextColumn::make('purchasePlanItem.item_name')
+                    ->label('Purchase Plan Item')
+                    ->searchable(),
+                TextColumn::make('selected_supplier')
+                    ->label('Selected Supplier')
+                    ->state(fn (ProductComparison $record): ?string => $record->selectedOffer()['supplier_name'] ?? null)
+                    ->placeholder('-'),
                 TextColumn::make('products')
                     ->label('Products')
                     ->state(fn (ProductComparison $record): int => count($record->products ?? []))
