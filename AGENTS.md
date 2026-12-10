@@ -125,6 +125,36 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 - Faker: Use methods such as `$this->faker->word()` or `fake()->randomDigit()`. Follow existing conventions whether to use `$this->faker` or `fake()`.
 - When creating tests, make use of `php artisan make:test [options] {name}` to create a feature test, and pass `--unit` to create a unit test. Most tests should be feature tests.
 
+=== filament/core rules ===
+
+# Filament 5
+
+- Always verify the installed Filament major/minor version (`composer show filament/filament`) and consult `search-docs` with the relevant Filament package before modifying Resources, Pages, Schemas/Forms, Tables, Infolists, Actions, Widgets, or Relation Managers.
+- Follow the existing folder structure, namespaces, and panel/cluster organization in this project rather than assuming default paths.
+- Check existing Filament resources, custom actions, table columns, and form components for reusable patterns before creating new ones.
+- Keep business logic and complex queries out of Livewire/Filament components when service classes, actions, or model scopes/methods make them clearer and easier to test.
+- Add feature/Livewire tests for Filament resources, actions, and access/authorization rules when behavior changes.
+
+=== mysql/eloquent rules ===
+
+# MySQL with Eloquent ORM
+
+- Prefer Eloquent models, relationships, scopes, accessors/mutators, and casts over raw SQL queries (`DB::raw`, `whereRaw`, `selectRaw`); only use raw SQL when Eloquent cannot express it cleanly and document why.
+- Inspect table definitions, indexes, foreign keys, and column types via `database-schema` or migrations before adding or changing model attributes, casts, or relationships.
+- Define explicit casts (`casts()`), relationship return types, and fillable/guarded attributes on Eloquent models matching MySQL column types (such as `decimal`, `json`, `boolean`, `datetime`/`date`, and `bigint` foreign keys).
+- Prevent N+1 queries by using eager loading (`with()`, `load()`, or strict lazy-loading prevention in non-production environments) and filtering via indexed columns and Eloquent scopes.
+- Use `DB::transaction(...)` when saving or updating multiple related models or records that must succeed or fail together, and keep `database-query` strictly read-only.
+
+
+=== tailwindcss/core rules ===
+
+# Tailwind CSS v4
+
+- Always use Tailwind CSS v4 syntax and conventions (`@import "tailwindcss";`, `@theme`, `@utility`, `@custom-variant`); do NOT generate legacy Tailwind v3 `tailwind.config.js` files or `@tailwind base/components/utilities` directives unless the project explicitly uses them.
+- Verify the installed Tailwind CSS v4 version and Vite plugin setup (`@tailwindcss/vite` in `package.json` and `vite.config.js`) and consult `search-docs` before modifying stylesheets, custom themes, or Filament custom theme CSS.
+- Define design tokens, custom colors, fonts, and breakpoints via CSS-first `@theme` blocks in the main CSS entry file rather than JavaScript config files.
+- Use Tailwind v4 utility names and CSS variable syntax (`bg-(--my-var)` instead of `bg-[var(--my-var)]`, updated scale/ring/shadow/gradient utilities) and avoid deprecated v3 utility classes.
+- Reuse existing Blade components, Filament theme hooks, and utility patterns before adding custom CSS rules.
 === pint/core rules ===
 
 # Laravel Pint Code Formatter
