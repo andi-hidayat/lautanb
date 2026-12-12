@@ -1,0 +1,56 @@
+<?php
+
+namespace App\Filament\Resources\OperationalForms;
+
+use App\Filament\Resources\OperationalForms\Pages\CreateOperationalForm;
+use App\Filament\Resources\OperationalForms\Pages\EditOperationalForm;
+use App\Filament\Resources\OperationalForms\Pages\ListOperationalForms;
+use App\Filament\Resources\OperationalForms\Pages\ViewOperationalForm;
+use App\Filament\Resources\OperationalForms\Schemas\OperationalFormForm;
+use App\Filament\Resources\OperationalForms\Schemas\OperationalFormInfolist;
+use App\Filament\Resources\OperationalForms\Tables\OperationalFormsTable;
+use App\Models\OperationalForm;
+use BackedEnum;
+use Filament\Resources\Resource;
+use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Table;
+
+class OperationalFormResource extends Resource
+{
+    protected static ?string $model = OperationalForm::class;
+
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedRectangleStack;
+
+    public static function form(Schema $schema): Schema
+    {
+        return OperationalFormForm::configure($schema);
+    }
+
+    public static function infolist(Schema $schema): Schema
+    {
+        return OperationalFormInfolist::configure($schema);
+    }
+
+    public static function table(Table $table): Table
+    {
+        return OperationalFormsTable::configure($table);
+    }
+
+    public static function getRelations(): array
+    {
+        return [
+            //
+        ];
+    }
+
+    public static function getPages(): array
+    {
+        return [
+            'index' => ListOperationalForms::route('/'),
+            'create' => CreateOperationalForm::route('/create'),
+            'view' => ViewOperationalForm::route('/{record}'),
+            'edit' => EditOperationalForm::route('/{record}/edit'),
+        ];
+    }
+}
