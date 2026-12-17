@@ -41,5 +41,6 @@ class DatabaseSeeder extends Seeder
         $this->call(UserSeeder::class);
         $this->call(PurchaseRequestTypeSeeder::class);
         $this->call(PurchaseRequestDocumentSettingSeeder::class);
+        $this->call(InspectionReportDocumentSettingSeeder::class);
     }
 }

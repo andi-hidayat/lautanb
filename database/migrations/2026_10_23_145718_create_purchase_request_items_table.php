@@ -19,6 +19,15 @@ return new class extends Migration
             $table->integer('quantity')->nullable();
             $table->string('reference')->nullable();
             $table->decimal('total_cost', 15, 2)->nullable();
+            $table->text('description')->nullable();
+            $table->string('pay_to')->nullable();
+            $table->string('bank_merchant_name')->nullable();
+            $table->string('account_number')->nullable();
+            $table->string('supplier_name')->nullable();
+            $table->string('unit')->nullable();
+            $table->decimal('shipping_cost', 15, 2)->nullable();
+            $table->decimal('tax_amount', 15, 2)->nullable();
+            $table->decimal('pph_amount', 15, 2)->nullable();
             $table->timestamps();
         });
     }

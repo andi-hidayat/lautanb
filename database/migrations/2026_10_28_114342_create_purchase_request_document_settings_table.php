@@ -21,6 +21,9 @@ return new class extends Migration
             $table->string('number_prefix', 64)->unique();
             $table->unsignedInteger('next_number')->default(1);
             $table->unsignedSmallInteger('sequence_year')->nullable();
+            $table->unsignedInteger('service_order_next_number')->default(1);
+            $table->unsignedSmallInteger('service_order_sequence_year')->nullable();
+            $table->json('approval_steps')->nullable();
             $table->timestamps();
 
             $table->unique(['company', 'division']);

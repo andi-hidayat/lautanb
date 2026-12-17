@@ -45,12 +45,15 @@ return new class extends Migration
                 'logistic',
                 'hse',
                 'operational',
+                'operational_fleet',
                 'crewing',
                 'procurement',
                 'technical',
                 'auditor',
                 'bod',
             ])->nullable();
+            $table->json('additional_companies')->nullable();
+            $table->json('additional_divisions')->nullable();
             $table->timestamps();
         });
     }

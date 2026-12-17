@@ -13,6 +13,12 @@ return new class extends Migration
     {
         Schema::create('inspection_reports', function (Blueprint $table) {
             $table->id();
+            $table->string('document_report_type')->nullable();
+            $table->string('issue_date')->nullable();
+            $table->string('inspection_number')->nullable();
+            $table->string('title')->nullable();
+            $table->text('description')->nullable();
+            $table->longText('attachment')->nullable();
             $table->timestamps();
         });
     }

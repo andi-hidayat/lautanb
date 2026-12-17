@@ -22,6 +22,7 @@ return new class extends Migration
             $table->boolean('can_create_pr_lba')->default(false);
             $table->boolean('can_sign_pr_lbi')->default(false);
             $table->boolean('can_sign_pr_lba')->default(false);
+            $table->boolean('can_use_per_item_payment_accounts')->default(false);
             $table->rememberToken();
             $table->timestamps();
         });

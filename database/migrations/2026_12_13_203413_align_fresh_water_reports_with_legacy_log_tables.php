@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -84,6 +85,8 @@ return new class extends Migration
                 $table->unique(['fresh_water_report_id', 'fw_consumer_id'], 'fresh_water_report_consumer_unique');
             });
         }
+
+        $this->migrateIssueDateColumns();
     }
 
     /**
@@ -91,6 +94,8 @@ return new class extends Migration
      */
     public function down(): void
     {
+        $this->restoreLegacyIssueDateColumns();
+
         if (Schema::hasTable('fresh_water_report_items') && ! Schema::hasTable('fresh_water_log_items')) {
             if (Schema::hasColumn('fresh_water_report_items', 'fresh_water_report_id')) {
                 Schema::table('fresh_water_report_items', function (Blueprint $table): void {
@@ -107,6 +112,106 @@ return new class extends Migration
 
         if (Schema::hasTable('legacy_fresh_water_consumers') && ! Schema::hasTable('fresh_water_reports')) {
             Schema::rename('legacy_fresh_water_consumers', 'fresh_water_reports');
+        }
+    }
+
+    private function migrateIssueDateColumns(): void
+    {
+        if (
+            Schema::hasTable('fresh_water_reports')
+            && Schema::hasColumn('fresh_water_reports', 'date')
+            && ! Schema::hasColumn('fresh_water_reports', 'issue_date')
+        ) {
+            Schema::table('fresh_water_reports', function (Blueprint $table): void {
+                $table->dateTime('issue_date')->nullable()->after('date');
+            });
+
+            DB::table('fresh_water_reports')
+                ->select(['id', 'date'])
+                ->orderBy('id')
+                ->chunkById(100, function (Collection $reports): void {
+                    foreach ($reports as $report) {
+                        DB::table('fresh_water_reports')
+                            ->where('id', $report->id)
+                            ->update(['issue_date' => $report->date.' 00:00:00']);
+                    }
+                });
+
+            if (Schema::hasIndex('fresh_water_reports', ['date'], 'unique')) {
+                Schema::table('fresh_water_reports', function (Blueprint $table): void {
+                    $table->dropUnique('fresh_water_reports_date_unique');
+                });
+            }
+
+            Schema::table('fresh_water_reports', function (Blueprint $table): void {
+                $table->dropColumn('date');
+                $table->dateTime('issue_date')->nullable(false)->change();
+            });
+        }
+
+        if (Schema::hasTable('fresh_water_report_items')) {
+            foreach (['usage_start_date', 'usage_end_date'] as $column) {
+                if (Schema::hasColumn('fresh_water_report_items', $column)) {
+                    continue;
+                }
+
+                Schema::table('fresh_water_report_items', function (Blueprint $table) use ($column): void {
+                    $table->date($column)->nullable();
+                });
+            }
+        }
+    }
+
+    private function restoreLegacyIssueDateColumns(): void
+    {
+        if (
+            Schema::hasTable('fresh_water_reports')
+            && Schema::hasColumn('fresh_water_reports', 'issue_date')
+            && ! Schema::hasColumn('fresh_water_reports', 'date')
+        ) {
+            $duplicateIssueDates = DB::table('fresh_water_reports')
+                ->selectRaw('DATE(issue_date) as issue_day')
+                ->groupByRaw('DATE(issue_date)')
+                ->havingRaw('COUNT(*) > 1')
+                ->exists();
+
+            if ($duplicateIssueDates) {
+                throw new RuntimeException('Cannot restore unique report dates while multiple reports share a date.');
+            }
+
+            Schema::table('fresh_water_reports', function (Blueprint $table): void {
+                $table->date('date')->nullable()->after('id');
+            });
+
+            DB::table('fresh_water_reports')
+                ->select(['id', 'issue_date'])
+                ->orderBy('id')
+                ->chunkById(100, function (Collection $reports): void {
+                    foreach ($reports as $report) {
+                        DB::table('fresh_water_reports')
+                            ->where('id', $report->id)
+                            ->update(['date' => substr((string) $report->issue_date, 0, 10)]);
+                    }
+                });
+
+            Schema::table('fresh_water_reports', function (Blueprint $table): void {
+                $table->date('date')->nullable(false)->change();
+                $table->unique('date', 'fresh_water_reports_date_unique');
+                $table->dropColumn('issue_date');
+            });
+        }
+
+        if (Schema::hasTable('fresh_water_report_items')) {
+            $usageDateColumns = array_values(array_filter(
+                ['usage_start_date', 'usage_end_date'],
+                static fn (string $column): bool => Schema::hasColumn('fresh_water_report_items', $column),
+            ));
+
+            if ($usageDateColumns !== []) {
+                Schema::table('fresh_water_report_items', function (Blueprint $table) use ($usageDateColumns): void {
+                    $table->dropColumn($usageDateColumns);
+                });
+            }
         }
     }
 };
