@@ -101,6 +101,16 @@ class User extends Authenticatable
     }
 
     /**
+     * Get the salary slips belonging to the user.
+     *
+     * @return HasMany<SalarySlip, $this>
+     */
+    public function salarySlips(): HasMany
+    {
+        return $this->hasMany(SalarySlip::class);
+    }
+
+    /**
      * Get the messages written by the user.
      *
      * @return HasMany<TicketMessage, $this>
@@ -167,6 +177,14 @@ class User extends Authenticatable
     {
         return $this->canCreatePurchaseRequestsFor($company)
             || $this->canSignPurchaseRequestsFor($company);
+    }
+
+    /**
+     * Determine whether the user can manage salary slips.
+     */
+    public function canManageSalarySlips(): bool
+    {
+        return $this->isSuperadmin() || $this->belongsToDivision('hr');
     }
 
     /**
