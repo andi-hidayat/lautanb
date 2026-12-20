@@ -6,9 +6,33 @@ use Database\Factories\EmployeeFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
-#[Fillable(['name', 'email', 'company', 'additional_companies', 'role', 'position', 'division', 'additional_divisions'])]
+#[Fillable([
+    'name',
+    'email',
+    'company',
+    'additional_companies',
+    'role',
+    'position',
+    'division',
+    'additional_divisions',
+    'nik',
+    'birth_place',
+    'birth_date',
+    'gender',
+    'religion',
+    'marital_status',
+    'phone',
+    'address',
+    'photo',
+    'status',
+    'office_location_id',
+    'basic_salary',
+    'fixed_allowance',
+])]
 class Employee extends Model
 {
     /** @use HasFactory<EmployeeFactory> */
@@ -31,6 +55,9 @@ class Employee extends Model
         return [
             'additional_companies' => 'array',
             'additional_divisions' => 'array',
+            'birth_date' => 'date',
+            'basic_salary' => 'decimal:2',
+            'fixed_allowance' => 'decimal:2',
         ];
     }
 
@@ -42,6 +69,38 @@ class Employee extends Model
     public function user(): HasOne
     {
         return $this->hasOne(User::class);
+    }
+
+    /**
+     * @return HasOne<EmployeeJob, $this>
+     */
+    public function job(): HasOne
+    {
+        return $this->hasOne(EmployeeJob::class);
+    }
+
+    /**
+     * @return HasOne<EmployeeAdministration, $this>
+     */
+    public function administration(): HasOne
+    {
+        return $this->hasOne(EmployeeAdministration::class);
+    }
+
+    /**
+     * @return HasMany<EmployeeDocument, $this>
+     */
+    public function documents(): HasMany
+    {
+        return $this->hasMany(EmployeeDocument::class);
+    }
+
+    /**
+     * @return BelongsTo<OfficeLocation, $this>
+     */
+    public function officeLocation(): BelongsTo
+    {
+        return $this->belongsTo(OfficeLocation::class);
     }
 
     /**

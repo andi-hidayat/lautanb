@@ -111,6 +111,16 @@ class User extends Authenticatable
     }
 
     /**
+     * Get the payroll records belonging to the user.
+     *
+     * @return HasMany<Payroll, $this>
+     */
+    public function payrolls(): HasMany
+    {
+        return $this->hasMany(Payroll::class);
+    }
+
+    /**
      * Get the messages written by the user.
      *
      * @return HasMany<TicketMessage, $this>

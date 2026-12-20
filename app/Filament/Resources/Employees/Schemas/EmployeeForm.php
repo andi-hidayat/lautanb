@@ -2,8 +2,13 @@
 
 namespace App\Filament\Resources\Employees\Schemas;
 
+use App\Models\OfficeLocation;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 
 class EmployeeForm
@@ -108,6 +113,35 @@ class EmployeeForm
                         'bod' => 'BOD',
                     ])
                     ->helperText('Pilih jika karyawan merangkap di divisi lain (misal HR merangkap GA, atau Operational merangkap Crewing).'),
+                Section::make('Data Pribadi')->columns(2)->schema([
+                    TextInput::make('nik')->label('NIK')->maxLength(50)->unique(ignoreRecord: true),
+                    TextInput::make('birth_place')->label('Tempat Lahir')->maxLength(255),
+                    DatePicker::make('birth_date')->label('Tanggal Lahir')->native(false),
+                    Select::make('gender')->label('Jenis Kelamin')->options([
+                        'Laki-laki' => 'Laki-laki',
+                        'Perempuan' => 'Perempuan',
+                    ]),
+                    TextInput::make('religion')->label('Agama')->maxLength(50),
+                    TextInput::make('marital_status')->label('Status Pernikahan')->maxLength(50),
+                    TextInput::make('phone')->label('Telepon')->maxLength(20),
+                    Textarea::make('address')->label('Alamat')->columnSpanFull(),
+                    FileUpload::make('photo')->label('Foto')->image()->directory('photos')->disk('public')->columnSpanFull(),
+                ]),
+                Section::make('Data Kepegawaian')->columns(2)->schema([
+                    Select::make('status')->label('Status Kepegawaian')->options([
+                        'Aktif' => 'Aktif',
+                        'Nonaktif' => 'Nonaktif',
+                        'Kontrak' => 'Kontrak',
+                        'Magang' => 'Magang',
+                    ]),
+                    Select::make('office_location_id')->label('Lokasi Kantor')
+                        ->options(fn () => OfficeLocation::query()->orderBy('name')->pluck('name', 'id'))
+                        ->searchable()
+                        ->preload()
+                        ->nullable(),
+                    TextInput::make('basic_salary')->label('Gaji Pokok')->numeric()->prefix('Rp')->default(0),
+                    TextInput::make('fixed_allowance')->label('Tunjangan Tetap')->numeric()->prefix('Rp')->default(0),
+                ]),
             ]);
     }
 }

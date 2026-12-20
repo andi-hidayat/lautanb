@@ -20,6 +20,17 @@ class EmployeesTable
                 TextColumn::make('email')
                     ->label('Email address')
                     ->searchable(),
+                TextColumn::make('nik')
+                    ->label('NIK')
+                    ->searchable()
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('status')
+                    ->label('Status Kepegawaian')
+                    ->badge()
+                    ->placeholder('-'),
+                TextColumn::make('officeLocation.name')
+                    ->label('Lokasi Kantor')
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('role')
                     ->badge(),
                 TextColumn::make('company')
