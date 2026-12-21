@@ -42,7 +42,8 @@ class OfficeSupplyIssueForm
                             ->relationship('officeSupply', 'name')
                             ->searchable()
                             ->preload()
-                            ->required(),
+                            ->required()
+                            ->disableOptionsWhenSelectedInSiblingRepeaterItems(),
                         TextInput::make('location')
                             ->required()
                             ->maxLength(255),
@@ -51,7 +52,8 @@ class OfficeSupplyIssueForm
                             ->minValue(1)
                             ->required(),
                         TextInput::make('user_name')
-                            ->required()
+                            ->default(fn (): ?string => auth()->user()?->name)
+                            ->readOnly()
                             ->maxLength(255),
                         Select::make('company')
                             ->options([

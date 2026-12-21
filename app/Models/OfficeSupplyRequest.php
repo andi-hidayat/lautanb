@@ -15,6 +15,8 @@ use Illuminate\Validation\ValidationException;
 #[Fillable([
     'office_supply_id',
     'quantity',
+    'approved_quantity',
+    'user_name',
     'location',
     'notes',
     'requested_by',
@@ -70,13 +72,13 @@ class OfficeSupplyRequest extends Model
         return $this->status === self::STATUS_PENDING;
     }
 
-    public function approve(User $reviewer): void
+    public function approve(User $reviewer, ?int $approvedQuantity = null): void
     {
         if (! $reviewer->isStaff()) {
             throw new AuthorizationException('Only staff can approve office supply requests.');
         }
 
-        DB::transaction(function () use ($reviewer): void {
+        DB::transaction(function () use ($reviewer, $approvedQuantity): void {
             $request = static::query()->lockForUpdate()->findOrFail($this->getKey());
 
             if (! $request->isPending()) {
@@ -85,13 +87,20 @@ class OfficeSupplyRequest extends Model
                 ]);
             }
 
+            $requestedQuantity = (int) $request->quantity;
+            $quantity = $approvedQuantity ?? $requestedQuantity;
+
+            if ($quantity < 1 || $quantity > $requestedQuantity) {
+                throw ValidationException::withMessages([
+                    'quantity' => 'Jumlah yang disetujui harus antara 1 dan jumlah yang diminta.',
+                ]);
+            }
+
             $officeSupply = OfficeSupply::query()
                 ->lockForUpdate()
                 ->findOrFail($request->office_supply_id);
 
-            $requestedQuantity = (int) $request->quantity;
-
-            if ($requestedQuantity > $officeSupply->availableQuantity()) {
+            if ($quantity > $officeSupply->availableQuantity()) {
                 throw ValidationException::withMessages([
                     'record' => 'Stok tidak cukup untuk menyetujui permintaan ini.',
                 ]);
@@ -102,14 +111,15 @@ class OfficeSupplyRequest extends Model
             OfficeSupplyIssue::query()->create([
                 'office_supply_id' => $officeSupply->id,
                 'office_supply_request_id' => $request->id,
-                'quantity' => $request->quantity,
+                'quantity' => $quantity,
                 'reason' => filled($request->notes) ? $request->notes : 'Approved employee request',
-                'user_name' => $requester?->name ?? $requester?->email,
+                'user_name' => $request->user_name ?: ($requester?->name ?? $requester?->email),
                 'location' => $request->location,
                 'company' => $requester?->company,
                 'issued_by' => $reviewer->id,
             ]);
 
+            $request->approved_quantity = $quantity;
             $request->status = self::STATUS_APPROVED;
             $request->reviewed_by = $reviewer->id;
             $request->reviewed_at = now();
@@ -146,6 +156,7 @@ class OfficeSupplyRequest extends Model
     {
         return [
             'quantity' => 'integer',
+            'approved_quantity' => 'integer',
             'reviewed_at' => 'datetime',
         ];
     }

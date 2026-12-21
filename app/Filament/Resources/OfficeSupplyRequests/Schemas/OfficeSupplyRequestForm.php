@@ -2,9 +2,9 @@
 
 namespace App\Filament\Resources\OfficeSupplyRequests\Schemas;
 
+use App\Filament\Resources\OfficeSupplies\Schemas\OfficeSupplyForm;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Repeater\TableColumn;
-use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Schema;
@@ -34,17 +34,14 @@ class OfficeSupplyRequestForm
                             ->width('27%'),
                     ])
                     ->schema([
-                        Select::make('office_supply_id')
-                            ->relationship('officeSupply', 'name')
-                            ->searchable()
-                            ->preload()
-                            ->required(),
+                        OfficeSupplyForm::supplySelect(),
                         TextInput::make('quantity')
                             ->integer()
                             ->minValue(1)
                             ->required(),
                         TextInput::make('user_name')
-                            ->required()
+                            ->default(fn (): ?string => auth()->user()?->name)
+                            ->readOnly()
                             ->maxLength(255),
                         TextInput::make('location')
                             ->required()

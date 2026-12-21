@@ -21,29 +21,43 @@ class CreateOfficeSupplyIssue extends CreateRecord
 
     protected function handleRecordCreation(array $data): Model
     {
-        return DB::transaction(function () use ($data): OfficeSupplyIssue {
-            $officeSupply = OfficeSupply::query()
-                ->lockForUpdate()
-                ->findOrFail($data['office_supply_id']);
-            $requestedQuantity = (int) $data['quantity'];
+        $items = array_values($data['items'] ?? []);
 
-            if ($requestedQuantity > $officeSupply->availableQuantity()) {
-                throw ValidationException::withMessages([
-                    'data.quantity' => 'Jumlah pengambilan melebihi sisa stok yang tersedia.',
+        if ($items === []) {
+            throw ValidationException::withMessages([
+                'items' => 'Minimal satu barang harus diisi.',
+            ]);
+        }
+
+        return DB::transaction(function () use ($items): OfficeSupplyIssue {
+            $issue = null;
+
+            foreach ($items as $index => $item) {
+                $officeSupply = OfficeSupply::query()
+                    ->lockForUpdate()
+                    ->findOrFail($item['office_supply_id']);
+                $requestedQuantity = (int) $item['quantity'];
+
+                if ($requestedQuantity > $officeSupply->availableQuantity()) {
+                    throw ValidationException::withMessages([
+                        "data.items.{$index}.quantity" => 'Jumlah pengambilan melebihi sisa stok yang tersedia.',
+                    ]);
+                }
+
+                $issueData = Arr::only($item, [
+                    'office_supply_id',
+                    'quantity',
+                    'reason',
+                    'location',
+                    'company',
                 ]);
+                $issueData['user_name'] = Auth::user()?->name;
+                $issueData['issued_by'] = Auth::id();
+
+                $issue = OfficeSupplyIssue::query()->create($issueData);
             }
 
-            $issueData = Arr::only($data, [
-                'office_supply_id',
-                'quantity',
-                'reason',
-                'user_name',
-                'location',
-                'company',
-            ]);
-            $issueData['issued_by'] = Auth::id();
-
-            return OfficeSupplyIssue::query()->create($issueData);
+            return $issue;
         });
     }
 
@@ -58,6 +72,4 @@ class CreateOfficeSupplyIssue extends CreateRecord
             ->success()
             ->title('Pengambilan ATK berhasil dicatat.');
     }
-
-   
 }
