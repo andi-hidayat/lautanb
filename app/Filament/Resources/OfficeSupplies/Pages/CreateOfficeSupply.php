@@ -15,4 +15,5 @@ class CreateOfficeSupply extends CreateRecord
     {
         return $this->getResource()::getUrl('index');
     }
+    protected static ?string $title = 'Tambah Barang ATK';
 }

@@ -21,7 +21,8 @@ return new class extends Migration
             $table->string('phone')->nullable()->after('marital_status');
             $table->text('address')->nullable()->after('phone');
             $table->string('photo')->nullable()->after('address');
-            $table->string('status')->nullable()->after('photo');
+            $table->string('employment_status')->nullable()->after('photo');
+            $table->string('employment_type')->nullable()->after('employment_status');
             $table->unsignedBigInteger('office_location_id')->nullable()->after('company');
             $table->decimal('basic_salary', 15, 2)->default(0)->after('office_location_id');
             $table->decimal('fixed_allowance', 15, 2)->default(0)->after('basic_salary');
@@ -44,7 +45,8 @@ return new class extends Migration
                 'phone',
                 'address',
                 'photo',
-                'status',
+                'employment_status',
+                'employment_type',
                 'office_location_id',
                 'basic_salary',
                 'fixed_allowance',

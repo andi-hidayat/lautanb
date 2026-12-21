@@ -17,7 +17,7 @@ class OfficeSupplyIssuesTable
                     ->sortable(),
                 TextColumn::make('quantity')
                     ->label('Qty')
-                    ->numeric(decimalPlaces: 2),
+                    ->numeric(decimalPlaces: 0),
                 TextColumn::make('reason')
                     ->label('Keperluan')
                     ->limit(50),

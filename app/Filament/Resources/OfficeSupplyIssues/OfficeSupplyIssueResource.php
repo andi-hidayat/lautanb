@@ -24,6 +24,10 @@ class OfficeSupplyIssueResource extends Resource
     protected static string|UnitEnum|null $navigationGroup = 'General Affairs';
 
     protected static ?string $navigationLabel = 'Pengambilan ATK';
+  
+    protected static ?string $modelLabel = 'Pengambilan ATK';
+  
+    protected static ?string $pluralModelLabel = 'Pengambilan ATK';
 
     protected static ?int $navigationSort = 2;
 

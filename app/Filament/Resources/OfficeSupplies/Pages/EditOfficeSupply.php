@@ -20,10 +20,8 @@ class EditOfficeSupply extends EditRecord
                 ->lockForUpdate()
                 ->findOrFail($record->getKey());
 
-            $updatedTotal = (int) round(
-                ((float) $data['opening_stock'] + (float) $data['purchased_quantity']) * 100,
-            );
-            $usedQuantity = (int) round((float) $officeSupply->issues()->sum('quantity') * 100);
+            $updatedTotal = (int) $data['opening_stock'] + (int) $data['purchased_quantity'];
+            $usedQuantity = (int) $officeSupply->issues()->sum('quantity');
 
             if ($updatedTotal < $usedQuantity) {
                 throw ValidationException::withMessages([

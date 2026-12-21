@@ -29,7 +29,7 @@ class PurchasePlanResource extends Resource
 
     public static function getNavigationLabel(): string
     {
-        return 'Order Plan';
+        return 'Purchase / Service Order';
     }
 
     public static function getNavigationGroup(): string|UnitEnum|null
@@ -99,6 +99,10 @@ class PurchasePlanResource extends Resource
             //
         ];
     }
+
+    protected static ?string $modelLabel = 'Purchase / Service Order';
+  
+    protected static ?string $pluralModelLabel = 'Purchase / Service Order';
 
     public static function getPages(): array
     {

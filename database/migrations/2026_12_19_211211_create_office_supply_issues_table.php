@@ -19,7 +19,7 @@ return new class extends Migration
                 ->unique()
                 ->constrained()
                 ->nullOnDelete();
-            $table->decimal('quantity', 12, 2);
+            $table->integer('quantity');
             $table->text('reason');
             $table->string('user_name')->nullable();
             $table->string('location');

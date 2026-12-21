@@ -24,7 +24,9 @@ class OfficeSupplyRequestResource extends Resource
 
     protected static string|UnitEnum|null $navigationGroup = 'General Affairs';
 
-    protected static ?string $navigationLabel = 'Permintaan ATK';
+    protected static ?string $modelLabel = 'Permintaan ATK';
+  
+    protected static ?string $pluralModelLabel = 'Permintaan ATK';
 
     protected static ?int $navigationSort = 3;
 

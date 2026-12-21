@@ -23,7 +23,7 @@ class OfficeSupplyRequestsTable
                     ->sortable(),
                 TextColumn::make('quantity')
                     ->label('Qty')
-                    ->numeric(decimalPlaces: 2),
+                    ->numeric(),
                 TextColumn::make('requester.employee.name')
                     ->label('Nama Pemohon')
                     ->searchable(),
@@ -56,9 +56,12 @@ class OfficeSupplyRequestsTable
                     ->label('Setujui')
                     ->color('success')
                     ->icon('heroicon-o-check-circle')
-                    ->visible(fn (OfficeSupplyRequest $record): bool => (
-                        $record->isPending() && Auth::user()?->isStaff() === true
-                    ))
+                    ->visible(function (OfficeSupplyRequest $record): bool {
+                        $user = Auth::user();
+                
+                        return $record->isPending() && $user instanceof User && $user->isStaff();
+                    })
+
                     ->requiresConfirmation()
                     ->action(function (OfficeSupplyRequest $record): void {
                         $reviewer = Auth::user();
@@ -78,9 +81,11 @@ class OfficeSupplyRequestsTable
                     ->label('Tolak')
                     ->color('danger')
                     ->icon('heroicon-o-x-circle')
-                    ->visible(fn (OfficeSupplyRequest $record): bool => (
-                        $record->isPending() && Auth::user()?->isStaff() === true
-                    ))
+                    ->visible(function (OfficeSupplyRequest $record): bool {
+                        $user = Auth::user();
+                
+                        return $record->isPending() && $user instanceof User && $user->isStaff();
+                    })
                     ->requiresConfirmation()
                     ->action(function (OfficeSupplyRequest $record): void {
                         $reviewer = Auth::user();

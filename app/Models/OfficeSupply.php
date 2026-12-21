@@ -30,10 +30,10 @@ class OfficeSupply extends Model
         return $this->hasMany(OfficeSupplyRequest::class);
     }
 
-    public function availableQuantityInHundredths(): int
+    public function availableQuantity(): int
     {
-        $totalStock = (int) round(((float) $this->opening_stock + (float) $this->purchased_quantity) * 100);
-        $usedStock = (int) round((float) $this->issues()->sum('quantity') * 100);
+        $totalStock = (int) $this->opening_stock + (int) $this->purchased_quantity;
+        $usedStock = (int) $this->issues()->sum('quantity');
 
         return $totalStock - $usedStock;
     }
@@ -44,8 +44,8 @@ class OfficeSupply extends Model
     protected function casts(): array
     {
         return [
-            'opening_stock' => 'decimal:2',
-            'purchased_quantity' => 'decimal:2',
+            'opening_stock' => 'integer',
+            'purchased_quantity' => 'integer',
         ];
     }
 }

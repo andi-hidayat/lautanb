@@ -13,7 +13,9 @@ class ListOfficeSupplies extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
-            CreateAction::make(),
+            CreateAction::make()
+             ->label('Tambah Barang ATK'),
         ];
     }
+    protected static ?string $title = 'List ATK';
 }

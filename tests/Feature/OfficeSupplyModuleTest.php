@@ -7,6 +7,7 @@ use App\Filament\Resources\OfficeSupplies\Pages\CreateOfficeSupply;
 use App\Filament\Resources\OfficeSupplies\Pages\EditOfficeSupply;
 use App\Filament\Resources\OfficeSupplies\Pages\ListOfficeSupplies;
 use App\Filament\Resources\OfficeSupplyIssues\Pages\CreateOfficeSupplyIssue;
+use App\Filament\Resources\OfficeSupplyIssues\Pages\ListOfficeSupplyIssues;
 use App\Filament\Resources\OfficeSupplyRequests\Pages\CreateOfficeSupplyRequest;
 use App\Filament\Resources\OfficeSupplyRequests\Pages\ListOfficeSupplyRequests;
 use App\Models\OfficeSupply;
@@ -74,10 +75,10 @@ class OfficeSupplyModuleTest extends TestCase
 
         Livewire::test(ListOfficeSupplies::class)
             ->assertCanSeeTableRecords([$officeSupply, $unusedSupply])
-            ->assertTableColumnStateSet('issues_sum_quantity', 3.0, $officeSupply)
-            ->assertTableColumnStateSet('remaining_stock', 17.0, $officeSupply)
-            ->assertTableColumnStateSet('issues_sum_quantity', 0.0, $unusedSupply)
-            ->assertTableColumnStateSet('remaining_stock', 8.0, $unusedSupply);
+            ->assertTableColumnStateSet('issues_sum_quantity', 3, $officeSupply)
+            ->assertTableColumnStateSet('remaining_stock', 17, $officeSupply)
+            ->assertTableColumnStateSet('issues_sum_quantity', 0, $unusedSupply)
+            ->assertTableColumnStateSet('remaining_stock', 8, $unusedSupply);
     }
 
     public function test_an_issue_deducts_stock_and_cannot_exceed_the_available_quantity(): void
@@ -102,12 +103,17 @@ class OfficeSupplyModuleTest extends TestCase
             ->call('create')
             ->assertHasNoFormErrors();
 
-        $this->assertSame(800, $officeSupply->fresh()->availableQuantityInHundredths());
+        $this->assertSame(8, $officeSupply->fresh()->availableQuantity());
+        $issue = OfficeSupplyIssue::query()->sole();
         $this->assertDatabaseHas('office_supply_issues', [
             'office_supply_id' => $officeSupply->id,
             'quantity' => 4,
             'reason' => 'Printer paper refill',
         ]);
+
+        Livewire::test(ListOfficeSupplyIssues::class)
+            ->assertCanSeeTableRecords([$issue])
+            ->assertTableColumnStateSet('quantity', 4, $issue);
 
         Livewire::test(CreateOfficeSupplyIssue::class)
             ->fillForm([
@@ -122,7 +128,7 @@ class OfficeSupplyModuleTest extends TestCase
             ->assertHasFormErrors(['quantity']);
 
         $this->assertDatabaseCount('office_supply_issues', 1);
-        $this->assertSame(800, $officeSupply->fresh()->availableQuantityInHundredths());
+        $this->assertSame(8, $officeSupply->fresh()->availableQuantity());
     }
 
     public function test_an_employee_can_submit_a_request_and_only_sees_their_own_requests(): void
@@ -188,7 +194,7 @@ class OfficeSupplyModuleTest extends TestCase
 
         $this->assertSame(OfficeSupplyRequest::STATUS_APPROVED, $approvedRequest->status);
         $this->assertSame(OfficeSupplyRequest::STATUS_REJECTED, $rejectedRequest->status);
-        $this->assertSame(700, $officeSupply->fresh()->availableQuantityInHundredths());
+        $this->assertSame(7, $officeSupply->fresh()->availableQuantity());
         $this->assertDatabaseHas('office_supply_issues', [
             'office_supply_request_id' => $approvedRequest->id,
             'quantity' => 3,
@@ -218,7 +224,7 @@ class OfficeSupplyModuleTest extends TestCase
             ->call('save')
             ->assertHasFormErrors(['opening_stock']);
 
-        $this->assertSame('10.00', $officeSupply->fresh()->opening_stock);
+        $this->assertSame(10, $officeSupply->fresh()->opening_stock);
     }
 
     public function test_an_employee_cannot_access_inventory_management(): void
@@ -253,7 +259,7 @@ class OfficeSupplyModuleTest extends TestCase
         $request->refresh();
 
         $this->assertSame(OfficeSupplyRequest::STATUS_PENDING, $request->status);
-        $this->assertSame(100, $officeSupply->fresh()->availableQuantityInHundredths());
+        $this->assertSame(1, $officeSupply->fresh()->availableQuantity());
         $this->assertDatabaseMissing('office_supply_issues', [
             'office_supply_request_id' => $request->id,
         ]);

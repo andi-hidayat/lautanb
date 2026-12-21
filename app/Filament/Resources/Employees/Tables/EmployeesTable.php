@@ -24,10 +24,28 @@ class EmployeesTable
                     ->label('NIK')
                     ->searchable()
                     ->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('status')
+                TextColumn::make('employment_status')
                     ->label('Status Kepegawaian')
                     ->badge()
+                    ->color(fn (?string $state): string => match ($state) {
+                        'Aktif' => 'success',
+                        'Nonaktif' => 'danger',
+                        default => 'gray',
+                    })
                     ->placeholder('-'),
+                TextColumn::make('employment_type')
+                    ->label('Jenis Ikatan Kerja')
+                    ->badge()
+                    ->color('info')
+                    ->formatStateUsing(fn (?string $state): ?string => match ($state) {
+                        'daily_worker' => 'Pekerja Harian',
+                        'contract' => 'Kontrak',
+                        'intern' => 'Magang',
+                        'permanent' => 'Tetap',
+                        default => $state,
+                    })
+                    ->placeholder('-')
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('officeLocation.name')
                     ->label('Lokasi Kantor')
                     ->toggleable(isToggledHiddenByDefault: true),

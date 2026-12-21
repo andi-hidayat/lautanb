@@ -19,24 +19,22 @@ class OfficeSuppliesTable
                     ->sortable(),
                 TextColumn::make('opening_stock')
                     ->label('Stok Awal')
-                    ->numeric(decimalPlaces: 2),
+                    ->numeric(decimalPlaces: 0),
                 TextColumn::make('purchased_quantity')
                     ->label('Pembelian')
-                    ->numeric(decimalPlaces: 2),
+                    ->numeric(decimalPlaces: 0),
                 TextColumn::make('issues_sum_quantity')
                     ->label('Penggunaan')
-                    ->state(fn (OfficeSupply $record): float => (float) ($record->issues_sum_quantity ?? 0))
-                    ->numeric(decimalPlaces: 2),
+                    ->state(fn (OfficeSupply $record): int => (int) ($record->issues_sum_quantity ?? 0))
+                    ->numeric(decimalPlaces: 0),
                 TextColumn::make('remaining_stock')
                     ->label('Sisa')
-                    ->state(fn (OfficeSupply $record): float => (
-                        (
-                            (int) round((float) $record->opening_stock * 100)
-                            + (int) round((float) $record->purchased_quantity * 100)
-                            - (int) round((float) ($record->issues_sum_quantity ?? 0) * 100)
-                        ) / 100
+                    ->state(fn (OfficeSupply $record): int => (
+                        (int) $record->opening_stock
+                        + (int) $record->purchased_quantity
+                        - (int) ($record->issues_sum_quantity ?? 0)
                     ))
-                    ->numeric(decimalPlaces: 2),
+                    ->numeric(decimalPlaces: 0),
                 TextColumn::make('unit')
                     ->label('Satuan'),
                 TextColumn::make('storage_location')

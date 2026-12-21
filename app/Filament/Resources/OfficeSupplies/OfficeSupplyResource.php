@@ -24,7 +24,7 @@ class OfficeSupplyResource extends Resource
 
     protected static string|UnitEnum|null $navigationGroup = 'General Affairs';
 
-    protected static ?string $navigationLabel = 'Stok ATK';
+    protected static ?string $navigationLabel = 'List ATK';
 
     protected static ?int $navigationSort = 1;
 

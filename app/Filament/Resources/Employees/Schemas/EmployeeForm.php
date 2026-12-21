@@ -121,18 +121,34 @@ class EmployeeForm
                         'Laki-laki' => 'Laki-laki',
                         'Perempuan' => 'Perempuan',
                     ]),
-                    TextInput::make('religion')->label('Agama')->maxLength(50),
-                    TextInput::make('marital_status')->label('Status Pernikahan')->maxLength(50),
+                    Select::make('religion')->label('Agama')->options([
+                        'islam' => 'Islam',
+                        'katolik' => 'Katolik',
+                        'protestan' => 'Protestan',
+                        'hindu' => 'Hindu',
+                        'budha' => 'Budha',
+                        'konghucu' => 'Konghucu',
+                        'penghayat' => 'Kepercayaan Terhadap Tuhan YME',
+                    ]),
+                    Select::make('marital_status')->label('Status Pernikahan')->options([
+                        'belum_kawin' => 'Belum Menikah',
+                        'kawin' => 'Menikah',
+                        'cerai' => 'Cerai',
+                    ]),
                     TextInput::make('phone')->label('Telepon')->maxLength(20),
                     Textarea::make('address')->label('Alamat')->columnSpanFull(),
                     FileUpload::make('photo')->label('Foto')->image()->directory('photos')->disk('public')->columnSpanFull(),
                 ]),
                 Section::make('Data Kepegawaian')->columns(2)->schema([
-                    Select::make('status')->label('Status Kepegawaian')->options([
+                    Select::make('employment_status')->label('Status Kepegawaian')->options([
                         'Aktif' => 'Aktif',
                         'Nonaktif' => 'Nonaktif',
-                        'Kontrak' => 'Kontrak',
-                        'Magang' => 'Magang',
+                    ]),
+                    Select::make('employment_type')->label('Jenis Ikatan Kerja')->options([
+                        'daily_worker' => 'Pekerja Harian',
+                        'contract' => 'Kontrak',
+                        'intern' => 'Magang',
+                        'permanent' => 'Tetap',
                     ]),
                     Select::make('office_location_id')->label('Lokasi Kantor')
                         ->options(fn () => OfficeLocation::query()->orderBy('name')->pluck('name', 'id'))

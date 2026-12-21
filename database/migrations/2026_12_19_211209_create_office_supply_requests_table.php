@@ -14,7 +14,8 @@ return new class extends Migration
         Schema::create('office_supply_requests', function (Blueprint $table) {
             $table->id();
             $table->foreignId('office_supply_id')->constrained()->restrictOnDelete();
-            $table->decimal('quantity', 12, 2);
+            $table->integer('quantity');
+            $table->string('user_name')->nullable();
             $table->string('location');
             $table->text('notes')->nullable();
             $table->foreignId('requested_by')->nullable()->constrained('users')->nullOnDelete();

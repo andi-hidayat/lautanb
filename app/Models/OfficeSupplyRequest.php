@@ -89,9 +89,9 @@ class OfficeSupplyRequest extends Model
                 ->lockForUpdate()
                 ->findOrFail($request->office_supply_id);
 
-            $requestedQuantity = (int) round((float) $request->quantity * 100);
+            $requestedQuantity = (int) $request->quantity;
 
-            if ($requestedQuantity > $officeSupply->availableQuantityInHundredths()) {
+            if ($requestedQuantity > $officeSupply->availableQuantity()) {
                 throw ValidationException::withMessages([
                     'record' => 'Stok tidak cukup untuk menyetujui permintaan ini.',
                 ]);
@@ -145,7 +145,7 @@ class OfficeSupplyRequest extends Model
     protected function casts(): array
     {
         return [
-            'quantity' => 'decimal:2',
+            'quantity' => 'integer',
             'reviewed_at' => 'datetime',
         ];
     }

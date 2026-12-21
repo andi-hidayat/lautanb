@@ -14,8 +14,8 @@ return new class extends Migration
         Schema::create('office_supplies', function (Blueprint $table) {
             $table->id();
             $table->string('name');
-            $table->decimal('opening_stock', 12, 2)->default(0);
-            $table->decimal('purchased_quantity', 12, 2)->default(0);
+            $table->integer('opening_stock')->default(0);
+            $table->integer('purchased_quantity')->default(0);
             $table->string('unit', 50);
             $table->string('storage_location');
             $table->text('notes')->nullable();

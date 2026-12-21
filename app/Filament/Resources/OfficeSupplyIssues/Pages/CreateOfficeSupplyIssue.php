@@ -25,9 +25,9 @@ class CreateOfficeSupplyIssue extends CreateRecord
             $officeSupply = OfficeSupply::query()
                 ->lockForUpdate()
                 ->findOrFail($data['office_supply_id']);
-            $requestedQuantity = (int) round((float) $data['quantity'] * 100);
+            $requestedQuantity = (int) $data['quantity'];
 
-            if ($requestedQuantity > $officeSupply->availableQuantityInHundredths()) {
+            if ($requestedQuantity > $officeSupply->availableQuantity()) {
                 throw ValidationException::withMessages([
                     'data.quantity' => 'Jumlah pengambilan melebihi sisa stok yang tersedia.',
                 ]);
@@ -58,4 +58,6 @@ class CreateOfficeSupplyIssue extends CreateRecord
             ->success()
             ->title('Pengambilan ATK berhasil dicatat.');
     }
+
+   
 }

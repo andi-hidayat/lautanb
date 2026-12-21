@@ -42,6 +42,7 @@ return new class extends Migration
                 'marketing',
                 'sales',
                 'secretary',
+                'personal_assistant',
                 'logistic',
                 'hse',
                 'operational',
