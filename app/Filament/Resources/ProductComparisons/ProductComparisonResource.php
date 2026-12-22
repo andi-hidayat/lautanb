@@ -26,11 +26,11 @@ class ProductComparisonResource extends Resource
 
     protected static ?string $recordTitleAttribute = 'title';
 
-    protected static ?string $navigationLabel = 'Perbandingan Produk';
+    protected static ?string $navigationLabel = 'Tabulasi Penawaran Komersial';
 
-    protected static ?string $modelLabel = 'Perbandingan Produk';
+    protected static ?string $modelLabel = 'Tabulasi Penawaran Komersial';
 
-    protected static ?string $pluralModelLabel = 'Perbandingan Produk';
+    protected static ?string $pluralModelLabel = 'Tabulasi Penawaran Komersial';
 
     protected static ?int $navigationSort = 4;
 
