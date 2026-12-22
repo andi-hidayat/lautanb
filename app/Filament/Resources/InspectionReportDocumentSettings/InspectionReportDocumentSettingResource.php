@@ -26,13 +26,13 @@ class InspectionReportDocumentSettingResource extends Resource
 
     protected static ?string $recordTitleAttribute = 'number_prefix';
 
-    protected static ?int $navigationSort = 6;
-
-    protected static ?string $navigationLabel = 'Inspection Number Setting';
+    protected static ?string $navigationLabel = 'Inspection Number Settings';
 
     protected static ?string $modelLabel = 'Inspection Number Setting';
 
     protected static ?string $pluralModelLabel = 'Inspection Number Settings';
+
+    protected static ?int $navigationSort = 1;
 
     public static function canViewAny(): bool
     {
@@ -61,7 +61,7 @@ class InspectionReportDocumentSettingResource extends Resource
 
     public static function getNavigationGroup(): string|UnitEnum|null
     {
-        return auth()->user()?->company === 'lba' ? 'LBA' : 'LBI';
+        return 'Document Setting';
     }
 
     public static function form(Schema $schema): Schema

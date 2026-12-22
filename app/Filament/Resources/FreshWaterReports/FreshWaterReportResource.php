@@ -16,6 +16,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use UnitEnum;
 
 class FreshWaterReportResource extends Resource
 {
@@ -23,11 +24,18 @@ class FreshWaterReportResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedRectangleStack;
 
-    protected static ?string $navigationLabel = 'Air Tawar';
+    protected static ?string $navigationLabel = 'Fresh Water Report';
 
-    protected static ?string $modelLabel = 'Laporan Air Tawar';
+    protected static ?string $modelLabel = 'Fresh Water Report';
 
-    protected static ?string $pluralModelLabel = 'Laporan Air Tawar';
+    protected static ?string $pluralModelLabel = 'Fresh Water Reports';
+
+    protected static ?int $navigationSort = 1;
+
+    public static function getNavigationGroup(): string|UnitEnum|null
+    {
+        return 'Reports';
+    }
 
     public static function form(Schema $schema): Schema
     {

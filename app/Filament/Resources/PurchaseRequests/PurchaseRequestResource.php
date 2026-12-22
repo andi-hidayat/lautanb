@@ -32,7 +32,11 @@ class PurchaseRequestResource extends Resource
 
     protected static ?string $recordTitleAttribute = 'title';
 
-    protected static ?string $navigationLabel = 'Permintaan Aktif';
+    protected static ?string $navigationLabel = 'PERDA';
+
+    protected static ?string $modelLabel = 'Permintaan Dana';
+
+    protected static ?string $pluralModelLabel = 'Permintaan Dana';
 
     public static function form(Schema $schema): Schema
     {
@@ -51,7 +55,7 @@ class PurchaseRequestResource extends Resource
 
     public static function getNavigationGroup(): string|UnitEnum|null
     {
-        return auth()->user()?->company === 'lba' ? 'LBA' : 'LBI';
+        return 'Purchasing';
     }
 
     public static function canCreate(): bool
@@ -103,7 +107,7 @@ class PurchaseRequestResource extends Resource
     {
         return [
             'index' => ListPurchaseRequests::route('/'),
-            'overdue' => Pages\ListOverduePurchaseRequests::route('/overdue-director-signature'),
+            'oversla' => Pages\ListOverSlaPurchaseRequests::route('/oversla'),
             'completed' => Pages\ListCompletedPurchaseRequests::route('/completed'),
             'create' => CreatePurchaseRequest::route('/create'),
             'view' => ViewPurchaseRequest::route('/{record}'),
@@ -115,14 +119,14 @@ class PurchaseRequestResource extends Resource
     {
         return [
             ...parent::getNavigationItems(),
-            NavigationItem::make('Direksi tertunda > 7 hari')
-                ->key(static::class.'.overdue')
+            NavigationItem::make('PERDA > 7 hari')
+                ->key(static::class.'.oversla')
                 ->group(static::getNavigationGroup())
                 ->icon(Heroicon::OutlinedClock)
                 ->sort(4)
-                ->url(static::getUrl('overdue'))
-                ->isActiveWhen(fn (): bool => original_request()->routeIs(static::getRouteBaseName().'.overdue')),
-            NavigationItem::make('Arsip permintaan')
+                ->url(static::getUrl('oversla'))
+                ->isActiveWhen(fn (): bool => original_request()->routeIs(static::getRouteBaseName().'.oversla')),
+            NavigationItem::make('PERDA selesai')
                 ->key(static::class.'.completed')
                 ->group(static::getNavigationGroup())
                 ->icon(Heroicon::OutlinedArchiveBox)

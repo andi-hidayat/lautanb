@@ -34,7 +34,7 @@ class PurchasePlanResource extends Resource
 
     public static function getNavigationGroup(): string|UnitEnum|null
     {
-        return auth()->user()?->company === 'lba' ? 'LBA' : 'LBI';
+        return 'Purchasing';
     }
 
     public static function canViewAny(): bool
@@ -101,7 +101,7 @@ class PurchasePlanResource extends Resource
     }
 
     protected static ?string $modelLabel = 'Purchase / Service Order';
-  
+
     protected static ?string $pluralModelLabel = 'Purchase / Service Order';
 
     public static function getPages(): array

@@ -11,11 +11,11 @@ use Filament\Schemas\Components\Tabs\Tab;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 
-class ListOverduePurchaseRequests extends ListRecords
+class ListOverSlaPurchaseRequests extends ListRecords
 {
     protected static string $resource = PurchaseRequestResource::class;
 
-    protected static ?string $title = 'Menunggu Tanda Tangan Direksi > 7 Hari';
+    protected static ?string $title = 'PERDA > 7 Hari';
 
     /**
      * @return Builder<PurchaseRequest>

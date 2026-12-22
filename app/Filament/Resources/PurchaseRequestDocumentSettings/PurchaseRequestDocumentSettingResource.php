@@ -22,13 +22,13 @@ class PurchaseRequestDocumentSettingResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedRectangleStack;
 
-    protected static ?int $navigationSort = 5;
-
     protected static ?string $navigationLabel = 'PR Document Setting';
 
     protected static ?string $modelLabel = 'PR Document Setting';
 
     protected static ?string $pluralModelLabel = 'PR Document Setting';
+
+    protected static ?int $navigationSort = 2;
 
     public static function canViewAny(): bool
     {
@@ -37,7 +37,7 @@ class PurchaseRequestDocumentSettingResource extends Resource
 
     public static function getNavigationGroup(): string|UnitEnum|null
     {
-        return auth()->user()?->company === 'lba' ? 'LBA' : 'LBI';
+        return 'Document Setting';
     }
 
     public static function canCreate(): bool

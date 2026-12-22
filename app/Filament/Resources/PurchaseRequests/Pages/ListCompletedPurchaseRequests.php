@@ -16,7 +16,7 @@ class ListCompletedPurchaseRequests extends ListRecords
 {
     protected static string $resource = PurchaseRequestResource::class;
 
-    protected static ?string $title = 'Arsip Permintaan Disetujui / Ditolak';
+    protected static ?string $title = 'Arsip PERDA';
 
     public function table(Table $table): Table
     {

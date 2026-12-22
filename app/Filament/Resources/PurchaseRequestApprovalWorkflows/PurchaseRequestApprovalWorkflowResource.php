@@ -22,13 +22,13 @@ class PurchaseRequestApprovalWorkflowResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCheckCircle;
 
-    protected static ?int $navigationSort = 6;
-
     protected static ?string $navigationLabel = 'PR Approval Workflow';
 
     protected static ?string $modelLabel = 'PR Approval Workflow';
 
     protected static ?string $pluralModelLabel = 'PR Approval Workflows';
+
+    protected static ?int $navigationSort = 3;
 
     public static function canViewAny(): bool
     {
@@ -37,7 +37,7 @@ class PurchaseRequestApprovalWorkflowResource extends Resource
 
     public static function getNavigationGroup(): string|UnitEnum|null
     {
-        return auth()->user()?->company === 'lba' ? 'LBA' : 'LBI';
+        return 'Document Setting';
     }
 
     public static function canCreate(): bool

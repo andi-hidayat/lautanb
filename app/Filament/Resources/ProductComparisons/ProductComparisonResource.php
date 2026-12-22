@@ -24,9 +24,15 @@ class ProductComparisonResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedRectangleStack;
 
-    protected static ?int $navigationSort = 2;
-
     protected static ?string $recordTitleAttribute = 'title';
+
+    protected static ?string $navigationLabel = 'Perbandingan Produk';
+
+    protected static ?string $modelLabel = 'Perbandingan Produk';
+
+    protected static ?string $pluralModelLabel = 'Perbandingan Produk';
+
+    protected static ?int $navigationSort = 4;
 
     public static function form(Schema $schema): Schema
     {
@@ -45,7 +51,7 @@ class ProductComparisonResource extends Resource
 
     public static function getNavigationGroup(): string|UnitEnum|null
     {
-        return auth()->user()?->company === 'lba' ? 'LBA' : 'LBI';
+        return 'Reports';
     }
 
     /**

@@ -28,61 +28,56 @@ class ProductComparisonForm
                     ->options([
                         'lbi' => 'LBI',
                         'lba' => 'LBA',
-                    ])
-                    ->default(fn (): ?string => auth()->user()?->company ?? 'lbi')
-                    ->visible(fn (): bool => (bool) auth()->user()?->isStaff())
-                    ->required()
-                    ->live()
-                    ->afterStateUpdated(function (mixed $state, Get $get, Set $set): void {
-                        $purchasePlanItemId = $get('purchase_plan_item_id');
+                    ]),
+                // ->default(fn (): ?string => auth()->user()?->company ?? 'lbi')
+                // ->visible(fn (): bool => (bool) auth()->user()?->isStaff())
+                // ->required()
+                // ->live()
+                // ->afterStateUpdated(function (mixed $state, Get $get, Set $set): void {
+                //     $purchasePlanItemId = $get('purchase_plan_item_id');
 
-                        if (! filled($purchasePlanItemId)) {
-                            return;
-                        }
+                //     if (! filled($purchasePlanItemId)) {
+                //         return;
+                //     }
 
-                        $company = self::effectiveCompany($state);
-                        $sourceIsAvailable = PurchasePlanItem::query()
-                            ->whereKey($purchasePlanItemId)
-                            ->whereHas('purchasePlan', fn (Builder $query) => $query->where('company', $company))
-                            ->exists();
+                //     $company = self::effectiveCompany($state);
+                //     $sourceIsAvailable = PurchasePlanItem::query()
+                //         ->whereKey($purchasePlanItemId)
+                //         ->whereHas('purchasePlan', fn (Builder $query) => $query->where('company', $company))
+                //         ->exists();
 
-                        if (! $sourceIsAvailable) {
-                            $set('purchase_plan_item_id', null);
-                        }
-                    }),
-                Select::make('purchase_plan_item_id')
-                    ->label('Purchase Plan Item')
-                    ->options(fn (Get $get): array => self::purchasePlanItemOptions($get('company')))
-                    ->searchable()
-                    ->required()
-                    ->live(),
+                //     if (! $sourceIsAvailable) {
+                //         $set('purchase_plan_item_id', null);
+                //     }
+                // }),
+                // Select::make('purchase_plan_item_id')
+                //     ->label('Purchase Plan Item')
+                //     ->options(fn (Get $get): array => self::purchasePlanItemOptions($get('company')))
+                //     ->searchable()
+                //     ->required()
+                //     ->live(),
                 TextInput::make('title')
-                    ->label('Comparison Title')
+                    ->label('Judul Perbandingan Produk')
                     ->required()
                     ->maxLength(255)
                     ->columnSpanFull(),
                 Textarea::make('description')
-                    ->label('Description')
+                    ->label('Deskripsi')
                     ->rows(3)
                     ->columnSpanFull(),
-                Textarea::make('selection_rationale')
-                    ->label('Reason for Selected Offer')
-                    ->rows(3)
-                    ->required(fn (Get $get): bool => self::hasSelectedOffer($get('products')))
-                    ->columnSpanFull(),
+                
                 Repeater::make('products')
-                    ->label('Supplier Offers')
-                    ->addActionLabel('Add Supplier Offer')
+                    ->label('Penawaran Produk dari Supplier')
+                    ->addActionLabel('Tambah Supplier')
                     ->minItems(2)
                     ->defaultItems(2)
                     ->reorderable(false)
-                    ->grid([
-                        'default' => 1,
-                        'md' => 2,
+                    ->grid(fn (Get $get): array => [
+                        'default' => count($get('products') ?? []) === 3 ? 3 : 2,
                     ])
                     ->schema([
                         TextInput::make('product_name')
-                            ->label('Product Name')
+                            ->label('Nama Produk')
                             ->required()
                             ->maxLength(255),
                         TextInput::make('supplier_name')
@@ -157,6 +152,11 @@ class ProductComparisonForm
                             ])
                             ->maxSize(10240),
                     ])
+                    ->columnSpanFull(),
+                Textarea::make('selection_rationale')
+                    ->label('Alasan untuk Penawaran yang Dipilih')
+                    ->rows(3)
+                    ->required(fn (Get $get): bool => self::hasSelectedOffer($get('products')))
                     ->columnSpanFull(),
             ]);
     }
