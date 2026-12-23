@@ -45,6 +45,10 @@ const createFormDraftPaths = new Set([
     '/dashboard/purchase-requests/create',
     '/dashboard/purchase-plans/create',
 ]);
+const createFormDraftComponentNames = new Set([
+    'App\\Filament\\Resources\\PurchaseRequests\\Pages\\CreatePurchaseRequest',
+    'App\\Filament\\Resources\\PurchasePlans\\Pages\\CreatePurchasePlan',
+]);
 let createFormDraftTimer;
 
 function scheduleCreateFormDraftSave(event) {
@@ -56,7 +60,8 @@ function scheduleCreateFormDraftSave(event) {
         return;
     }
 
-    const root = document.querySelector('[wire\\:id]');
+    const root = [...document.querySelectorAll('[wire\\:id]')]
+        .find((element) => createFormDraftComponentNames.has(element.getAttribute('wire:name')));
     const componentId = root?.getAttribute('wire:id');
 
     if (!componentId || !window.Livewire) {
@@ -66,7 +71,7 @@ function scheduleCreateFormDraftSave(event) {
     clearTimeout(createFormDraftTimer);
     createFormDraftTimer = window.setTimeout(() => {
         const component = window.Livewire.find(componentId);
-        component?.$wire.call('saveCreateFormDraft');
+        component?.call('saveCreateFormDraft');
     }, 400);
 }
 

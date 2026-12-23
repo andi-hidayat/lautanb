@@ -27,7 +27,7 @@ class CreatePurchaseRequestTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_the_create_page_renders_with_the_item_repeater(): void
+    public function test_the_create_page_renders_the_purchase_request_sheet(): void
     {
         $this->travelTo('2026-09-15 10:00:00');
         $user = $this->userInDivision('it');
@@ -38,7 +38,7 @@ class CreatePurchaseRequestTest extends TestCase
             ->assertOk()
             ->assertSee('PT LAUTAN BERKAH')
             ->assertSee('INTERNASIONAL')
-            ->assertSee('FORM PENGELUARAN DANA')
+            ->assertSee('FORM PERMINTAAN DANA')
             ->assertSee('Doc. Number')
             ->assertSee('Rev. Number')
             ->assertSee('Issue Date')
@@ -51,12 +51,12 @@ class CreatePurchaseRequestTest extends TestCase
             ->assertSee('Comment')
             ->assertSee('Keterangan')
             ->assertDontSee('Shipping')
-            ->assertSee('Reference')
+            ->assertSee('Referensi')
             ->assertFormFieldExists('image_attachments')
             ->assertFormFieldExists('pdf_attachments')
             ->assertFormFieldExists('purchase_plan_ids')
-            ->assertSee('Add Item')
-            ->assertSee('Total Required Cost')
+            ->assertSee('Tambah Item')
+            ->assertSee('Grand Total (IDR)')
             ->assertFormSet([
                 'purchase_request_number' => '001/LBI/IT/IX/26',
             ]);
@@ -405,7 +405,7 @@ class CreatePurchaseRequestTest extends TestCase
 
         Livewire::test(CreatePurchaseRequest::class)
             ->assertFormFieldExists('use_per_item_accounts')
-            ->assertSee('role="switch"', escape: false)
+            ->assertSee('role="group"', escape: false)
             ->fillForm([
                 'title' => 'Pembelian dengan rekening berbeda',
                 'needed_at' => '2026-11-01',

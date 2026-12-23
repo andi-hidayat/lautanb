@@ -21,6 +21,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Forms\Components\ToggleButtons;
+use Filament\Forms\Components\ViewField;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Grid;
@@ -101,6 +102,9 @@ class PurchaseRequestForm
                 Grid::make([
                     'default' => 12,
                 ])
+                    ->extraAttributes(fn (string $operation): array => $operation === 'create'
+                        ? ['class' => 'hidden']
+                        : [])
                     ->schema([
                         // Kolom 1 (Kiri): Logo & Nama Perusahaan (3 Kolom = 25%)
                         Placeholder::make('company_logo')
@@ -249,6 +253,17 @@ class PurchaseRequestForm
                         $set('purchase_tipe', null);
                     }),
 
+                ViewField::make('purchase_request_sheet')
+                    ->hiddenLabel()
+                    ->visible(fn (string $operation): bool => $operation === 'create')
+                    ->dehydrated(false)
+                    ->view('filament.forms.components.purchase-request-sheet')
+                    ->viewData(fn (Get $get, ?PurchaseRequest $record): array => self::purchaseRequestSheetViewData(
+                        $get,
+                        $record,
+                    ))
+                    ->columnSpanFull(),
+
                 TextInput::make('title')
                     ->label('Purchase Title')
                     ->disabled(fn (?PurchaseRequest $record): bool => ! self::canEditRequesterFields($record))
@@ -276,38 +291,21 @@ class PurchaseRequestForm
                     ]),
                 Select::make('purchase_tipe')
                     ->label('Purchase Tipe')
+                    ->extraAttributes(fn (string $operation): array => $operation === 'create'
+                        ? ['class' => 'hidden']
+                        : [])
                     ->disabled(fn (?PurchaseRequest $record): bool => ! self::canEditRequesterFields($record))
-                    ->options(function (?PurchaseRequest $record, Get $get): array {
-                        $requestedBy = $get('requested_by')
-                            ? User::find($get('requested_by'))
-                            : null;
-                        $company = self::selectedCompany($record, $get);
-                        $division = $record?->division
-                            ?? $get('division')
-                            ?? $requestedBy?->division
-                            ?? Auth::user()?->division;
-
-                        $options = [];
-
-                        if ($division) {
-                            $options = PurchaseRequestType::optionsForDivision($division, $company);
-                        }
-
-                        if (empty($options)) {
-                            // Fallback to the 'default' set when the user's division has no specific types
-                            $options = PurchaseRequestType::optionsForDivision('default', $company);
-                        }
-
-                        if ($record?->purchase_tipe && ! isset($options[$record->purchase_tipe])) {
-                            $options[$record->purchase_tipe] = $record->purchase_tipe;
-                        }
-
-                        return $options;
-                    })
+                    ->options(fn (?PurchaseRequest $record, Get $get): array => self::purchaseRequestTypeOptions(
+                        $record,
+                        $get,
+                    ))
                     ->native(false),
 
                 Toggle::make('use_per_item_accounts')
                     ->label('Gunakan rekening berbeda untuk setiap item')
+                    ->extraAttributes(fn (string $operation): array => $operation === 'create'
+                        ? ['class' => 'hidden']
+                        : [])
                     ->helperText('Aktif: rekening diisi per item. Mati: satu rekening digunakan untuk seluruh item.')
                     ->default(false)
                     ->formatStateUsing(fn (?PurchaseRequest $record): bool => $record?->account_payment_mode === 'per_item')
@@ -335,6 +333,9 @@ class PurchaseRequestForm
                     })
                     ->columnSpanFull(),
                 Grid::make(3)
+                    ->extraAttributes(fn (string $operation): array => $operation === 'create'
+                        ? ['class' => 'hidden']
+                        : [])
                     ->schema([
                         TextInput::make('pay_to')
                             ->label('Pay To')
@@ -359,6 +360,9 @@ class PurchaseRequestForm
 
                 Textarea::make('comment')
                     ->label('Comment')
+                    ->extraAttributes(fn (string $operation): array => $operation === 'create'
+                        ? ['class' => 'hidden']
+                        : [])
                     ->rows(3)
                     ->nullable()
                     ->disabled(fn (?PurchaseRequest $record): bool => ! self::canEditRequesterFields($record))
@@ -435,6 +439,9 @@ class PurchaseRequestForm
                 Repeater::make('items')
                     ->relationship()
                     ->label('Items')
+                    ->extraAttributes(fn (string $operation): array => $operation === 'create'
+                        ? ['class' => 'hidden']
+                        : [])
                     ->addActionLabel('Add Item')
                     ->addAction(
                         fn (Action $action): Action => $action
@@ -566,6 +573,9 @@ class PurchaseRequestForm
                     ->columnSpanFull(),
 
                 Grid::make(1)
+                    ->extraAttributes(fn (string $operation): array => $operation === 'create'
+                        ? ['class' => 'hidden']
+                        : [])
                     ->schema([
                         TextEntry::make('total_required_cost_label')
                             ->hiddenLabel()
@@ -1244,6 +1254,148 @@ class PurchaseRequestForm
     }
 
     /**
+     * @return array<string, mixed>
+     */
+    private static function purchaseRequestSheetViewData(Get $get, ?PurchaseRequest $record): array
+    {
+        $company = self::selectedCompany($record, $get);
+        $requestedById = is_numeric($get('requested_by')) ? (int) $get('requested_by') : null;
+        $division = $record?->division ?? $get('division');
+        $division = is_string($division) ? $division : null;
+        $setting = self::currentDocumentSetting($requestedById, $company, $division);
+
+        return [
+            'company' => $company,
+            'documentRows' => [
+                [
+                    'label' => 'Doc. Number',
+                    'value' => filled($get('document_number'))
+                        ? (string) $get('document_number')
+                        : ($setting?->document_number ?? '-'),
+                ],
+                [
+                    'label' => 'Rev. Number',
+                    'value' => filled($get('revision_number'))
+                        ? (string) $get('revision_number')
+                        : ($setting?->revision_number ?? '-'),
+                ],
+                [
+                    'label' => 'Issue Date',
+                    'value' => filled($get('issue_date'))
+                        ? (string) $get('issue_date')
+                        : today()->toDateString(),
+                ],
+                [
+                    'label' => 'Effective Date',
+                    'value' => filled($get('effective_date'))
+                        ? (string) $get('effective_date')
+                        : ($setting?->effective_date?->toDateString() ?? '-'),
+                ],
+                [
+                    'label' => 'Number',
+                    'value' => filled($get('purchase_request_number'))
+                        ? (string) $get('purchase_request_number')
+                        : ($setting?->formatPurchaseRequestNumber() ?? 'Belum diatur'),
+                ],
+            ],
+            'productComparisonData' => self::productComparisonData($company),
+            'productComparisonOptions' => self::productComparisonOptions($company),
+            'purchaseTypeOptions' => self::purchaseRequestTypeOptions($record, $get),
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private static function purchaseRequestTypeOptions(?PurchaseRequest $record, Get $get): array
+    {
+        $requestedBy = $get('requested_by')
+            ? User::find($get('requested_by'))
+            : null;
+        $company = self::selectedCompany($record, $get);
+        $division = $record?->division
+            ?? $get('division')
+            ?? $requestedBy?->division
+            ?? Auth::user()?->division;
+
+        $options = $division
+            ? PurchaseRequestType::optionsForDivision($division, $company)
+            : [];
+
+        if (empty($options)) {
+            $options = PurchaseRequestType::optionsForDivision('default', $company);
+        }
+
+        if ($record?->purchase_tipe && ! isset($options[$record->purchase_tipe])) {
+            $options[$record->purchase_tipe] = $record->purchase_tipe;
+        }
+
+        return $options;
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private static function productComparisonData(mixed $company): array
+    {
+        if (! in_array($company, ['lbi', 'lba'], true)) {
+            return [];
+        }
+
+        return ProductComparison::query()
+            ->where('company', $company)
+            ->with('purchasePlanItem.purchasePlan')
+            ->latest('id')
+            ->get()
+            ->filter(fn (ProductComparison $comparison): bool => $comparison->isReadyForPurchaseRequest())
+            ->mapWithKeys(function (ProductComparison $comparison): array {
+                $state = self::purchaseRequestComparisonState($comparison);
+
+                return $state === null ? [] : [$comparison->getKey() => $state];
+            })
+            ->all();
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private static function purchaseRequestComparisonState(ProductComparison $comparison): ?array
+    {
+        $selectedOffer = $comparison->selectedOffer();
+        $purchasePlanItem = $comparison->purchasePlanItem;
+
+        if ($selectedOffer === null || $purchasePlanItem === null) {
+            return null;
+        }
+
+        $quantity = max(1, (int) ($purchasePlanItem->quantity ?? 1));
+        $unitPrice = (float) $selectedOffer['unit_price'];
+        $shippingCost = (float) ($selectedOffer['shipping_cost'] ?? 0);
+        $taxAmount = (float) ($selectedOffer['tax_amount'] ?? 0);
+
+        return [
+            'item_required_name' => $purchasePlanItem->item_name,
+            'supplier_name' => (string) $selectedOffer['supplier_name'],
+            'unit' => $purchasePlanItem->unit,
+            'unit_price' => $unitPrice,
+            'quantity' => $quantity,
+            'shipping_cost' => $shippingCost,
+            'tax_amount' => $taxAmount,
+            'reference' => implode(' — ', array_filter([
+                $comparison->title,
+                filled($selectedOffer['quote_number'] ?? null) ? 'Quote '.$selectedOffer['quote_number'] : null,
+            ])),
+            'total_cost' => PurchaseRequestItem::calculateTotalCost([
+                'unit_price' => $unitPrice,
+                'quantity' => $quantity,
+                'shipping_cost' => $shippingCost,
+                'tax_amount' => $taxAmount,
+                'pph_amount' => 0,
+            ]),
+        ];
+    }
+
+    /**
      * @return array<int, string>
      */
     private static function productComparisonOptions(mixed $company): array
@@ -1327,34 +1479,25 @@ class PurchaseRequestForm
             return;
         }
 
-        $selectedOffer = $comparison->selectedOffer();
-        $purchasePlanItem = $comparison->purchasePlanItem;
+        $state = self::purchaseRequestComparisonState($comparison);
 
-        if ($selectedOffer === null || $purchasePlanItem === null) {
+        if ($state === null) {
             return;
         }
 
-        $quantity = max(1, (int) ($purchasePlanItem->quantity ?? 1));
-        $unitPrice = (float) $selectedOffer['unit_price'];
-        $shippingCost = (float) ($selectedOffer['shipping_cost'] ?? 0);
-        $taxAmount = (float) ($selectedOffer['tax_amount'] ?? 0);
-
-        $set('item_required_name', $purchasePlanItem->item_name);
-        $set('supplier_name', (string) $selectedOffer['supplier_name']);
-        $set('unit', $purchasePlanItem->unit);
-        $set('unit_price', $unitPrice);
-        $set('quantity', $quantity);
-        $set('shipping_cost', $shippingCost);
-        $set('tax_amount', $taxAmount);
-        $set('reference', implode(' — ', array_filter([
-            $comparison->title,
-            filled($selectedOffer['quote_number'] ?? null) ? 'Quote '.$selectedOffer['quote_number'] : null,
-        ])));
+        $set('item_required_name', $state['item_required_name']);
+        $set('supplier_name', $state['supplier_name']);
+        $set('unit', $state['unit']);
+        $set('unit_price', $state['unit_price']);
+        $set('quantity', $state['quantity']);
+        $set('shipping_cost', $state['shipping_cost']);
+        $set('tax_amount', $state['tax_amount']);
+        $set('reference', $state['reference']);
         $set('total_cost', PurchaseRequestItem::calculateTotalCost([
-            'unit_price' => $unitPrice,
-            'quantity' => $quantity,
-            'shipping_cost' => $shippingCost,
-            'tax_amount' => $taxAmount,
+            'unit_price' => $state['unit_price'],
+            'quantity' => $state['quantity'],
+            'shipping_cost' => $state['shipping_cost'],
+            'tax_amount' => $state['tax_amount'],
             'pph_amount' => $get('pph_amount'),
         ]));
     }

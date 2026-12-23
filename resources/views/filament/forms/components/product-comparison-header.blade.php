@@ -1,13 +1,14 @@
 @php
     $companySuffix = ($company ?? 'lbi') === 'lba' ? 'AMANAH' : 'INTERNASIONAL';
     $companyName = 'PT LAUTAN BERKAH '.$companySuffix;
-    $documentRows = [
+    $documentRows = $documentRows ?? [
         ['label' => 'No.Doc', 'value' => $docNumber ?? 'FRM-PRC-001-05'],
         ['label' => 'No.CB', 'value' => $cbNumber ?? '00/CBT/LBI/BPN/x-2026'],
         ['label' => 'No.PR', 'value' => $prNumber ?? '00/LBI/BPN/x-2026'],
         ['label' => 'Tanggal', 'value' => $comparisonDate ?? today()->format('d-m-Y')],
         ['label' => 'No. Proyek', 'value' => $projectNumber ?? '-'],
     ];
+    $title = $title ?? 'TABULASI PENAWARAN KOMERSIAL';
 @endphp
 
 <style>
@@ -156,7 +157,7 @@
                     </div>
                 </td>
                 <td class="pc-header-title-cell">
-                    <h1 class="pc-header-title">TABULASI PENAWARAN KOMERSIAL</h1>
+                    <h1 class="pc-header-title">{{ $title }}</h1>
                 </td>
                 <td class="pc-header-meta-cell">
                     <table class="pc-meta-table">
