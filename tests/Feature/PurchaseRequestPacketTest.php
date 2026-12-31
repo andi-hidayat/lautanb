@@ -7,8 +7,8 @@ use App\Enums\PurchaseRequestStatus;
 use App\Enums\SignaturePosition;
 use App\Filament\Resources\PurchaseRequests\Pages\EditPurchaseRequest;
 use App\Filament\Resources\PurchaseRequests\Pages\ViewPurchaseRequest;
+use App\Models\CommercialBidTabulation;
 use App\Models\Employee;
-use App\Models\ProductComparison;
 use App\Models\PurchasePlan;
 use App\Models\PurchasePlanItem;
 use App\Models\PurchaseRequest;
@@ -46,7 +46,7 @@ class PurchaseRequestPacketTest extends TestCase
                 'item_name' => 'Workstation',
                 'attachment' => 'purchase-plans/plan-photo.png',
             ]);
-        $comparison = ProductComparison::factory()->create([
+        $commercialBidTabulation = CommercialBidTabulation::factory()->create([
             'company' => 'lbi',
             'purchase_plan_item_id' => $planItem->id,
             'title' => 'Workstation offers',
@@ -95,7 +95,7 @@ class PurchaseRequestPacketTest extends TestCase
         $purchaseRequest->items()->create([
             'item_required_name' => 'Workstation',
             'description' => 'Development workstation with dual monitors.',
-            'product_comparison_id' => $comparison->id,
+            'product_comparison_id' => $commercialBidTabulation->id,
             'supplier_name' => 'Supplier A',
             'unit' => 'unit',
             'unit_price' => 12000000,
@@ -422,14 +422,14 @@ class PurchaseRequestPacketTest extends TestCase
         $planItem = PurchasePlanItem::factory()->create([
             'attachment' => 'purchase-plans/unsupported.txt',
         ]);
-        $comparison = ProductComparison::factory()->create([
+        $commercialBidTabulation = CommercialBidTabulation::factory()->create([
             'company' => 'lbi',
             'purchase_plan_item_id' => $planItem->id,
         ]);
         $purchaseRequest = $this->approvedPurchaseRequest();
         $purchaseRequest->items()->create([
             'item_required_name' => 'Test item',
-            'product_comparison_id' => $comparison->id,
+            'product_comparison_id' => $commercialBidTabulation->id,
             'supplier_name' => 'Supplier A',
             'unit' => 'unit',
             'unit_price' => 1,
@@ -611,7 +611,7 @@ class PurchaseRequestPacketTest extends TestCase
             Pdf::loadHTML('<h1>Quotation attachment</h1>')->output(),
         );
         Storage::disk('public')->put($planAttachmentPath, 'Purchase Plan attachment');
-        Storage::disk('public')->put($offerAttachmentPath, 'Product Comparison attachment');
+        Storage::disk('public')->put($offerAttachmentPath, 'Commercial Bid Tabulation attachment');
         $purchaseRequest->forceFill(['attachments' => [$attachmentPath]])->save();
         $plan = PurchasePlan::factory()->create(['company' => 'lbi']);
         $planItem = PurchasePlanItem::factory()
@@ -620,7 +620,7 @@ class PurchaseRequestPacketTest extends TestCase
                 'item_name' => 'Workstation',
                 'attachment' => $planAttachmentPath,
             ]);
-        $comparison = ProductComparison::factory()->create([
+        $commercialBidTabulation = CommercialBidTabulation::factory()->create([
             'company' => 'lbi',
             'purchase_plan_item_id' => $planItem->id,
             'products' => [[
@@ -633,7 +633,7 @@ class PurchaseRequestPacketTest extends TestCase
         ]);
         $purchaseRequest->items()->create([
             'item_required_name' => 'Workstation',
-            'product_comparison_id' => $comparison->id,
+            'product_comparison_id' => $commercialBidTabulation->id,
             'supplier_name' => 'Supplier A',
             'unit' => 'unit',
             'unit_price' => 100,

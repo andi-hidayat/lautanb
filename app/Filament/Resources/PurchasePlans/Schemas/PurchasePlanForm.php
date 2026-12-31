@@ -9,10 +9,12 @@ use App\Services\PurchasePlans\OrderNumberGenerator;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\ViewField;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
@@ -26,7 +28,24 @@ class PurchasePlanForm
     {
         return $schema
             ->components([
+                ViewField::make('purchase_plan_live_document')
+                    ->hiddenLabel()
+                    ->dehydrated(false)
+                    ->view('filament.forms.components.purchase-plan-edit-sheet')
+                    ->viewData(fn (Get $get): array => [
+                        'record' => self::previewRecord($get),
+                        'initialItems' => $get('items') ?? [],
+                    ])
+                    ->columnSpanFull(),
+
+                Hidden::make('creator_signature')
+                    ->default(fn (): ?string => auth()->user()?->getSignatureDataUrl()),
+
                 Grid::make(4)
+                    ->hidden()
+                    ->extraAttributes([
+                        'class' => 'rounded-xl border border-slate-300 bg-slate-50/60 p-4 dark:border-slate-700 dark:bg-slate-900/40',
+                    ])
                     ->schema([
                         Select::make('document_type')
                             ->label('Order Type')
@@ -89,6 +108,10 @@ class PurchasePlanForm
                     ])
                     ->columnSpanFull(),
                 Grid::make(2)
+                    ->hidden()
+                    ->extraAttributes([
+                        'class' => 'rounded-xl border border-slate-300 p-4 dark:border-slate-700',
+                    ])
                     ->schema([
                         TextInput::make('recipient_name')
                             ->label('To')
@@ -105,6 +128,10 @@ class PurchasePlanForm
                     ])
                     ->columnSpanFull(),
                 Grid::make(2)
+                    ->hidden()
+                    ->extraAttributes([
+                        'class' => 'rounded-xl border border-slate-300 p-4 dark:border-slate-700',
+                    ])
                     ->schema([
                         Textarea::make('purpose')
                             ->label('Purpose')
@@ -119,6 +146,10 @@ class PurchasePlanForm
                     ])
                     ->columnSpanFull(),
                 Grid::make(3)
+                    ->hidden()
+                    ->extraAttributes([
+                        'class' => 'rounded-xl border border-slate-300 p-4 dark:border-slate-700',
+                    ])
                     ->schema([
                         Select::make('company')
                             ->label('Company')
@@ -153,6 +184,7 @@ class PurchasePlanForm
                     ])
                     ->columnSpanFull(),
                 Repeater::make('items')
+                    ->hidden()
                     ->relationship()
                     ->label('Order Items')
                     ->itemLabel(fn (int $index): string => 'No. '.($index + 1))
@@ -171,6 +203,9 @@ class PurchasePlanForm
                     )
                     ->live()
                     ->columns(1)
+                    ->extraAttributes([
+                        'class' => '[&_.fi-fo-repeater-item]:overflow-hidden [&_.fi-fo-repeater-item]:rounded-xl [&_.fi-fo-repeater-item]:border [&_.fi-fo-repeater-item]:border-slate-300 [&_.fi-fo-repeater-item]:dark:border-slate-700',
+                    ])
                     ->schema([
                         Grid::make(6)
                             ->schema([
@@ -264,6 +299,7 @@ class PurchasePlanForm
                     ->columnSpanFull(),
 
                 Grid::make(2)
+                    ->hidden()
                     ->schema([
                         TextInput::make('tax_amount')
                             ->label('PPN')
@@ -282,6 +318,7 @@ class PurchasePlanForm
                     ])
                     ->columnSpanFull(),
                 Grid::make(2)
+                    ->hidden()
                     ->schema([
                         TextEntry::make('grand_total_label')
                             ->hiddenLabel()
@@ -304,8 +341,54 @@ class PurchasePlanForm
                 Textarea::make('special_comments')
                     ->label('Comment')
                     ->rows(4)
-                    ->columnSpanFull(),
+                    ->columnSpanFull()
+                    ->hidden(),
             ]);
+    }
+
+    private static function selectedCompany(Get $get): string
+    {
+        $company = (string) ($get('company') ?? auth()->user()?->company ?? 'lbi');
+
+        return in_array($company, ['lbi', 'lba'], true) ? $company : 'lbi';
+    }
+
+    private static function previewRecord(Get $get): PurchasePlan
+    {
+        $record = new PurchasePlan([
+            'document_type' => (string) ($get('document_type') ?? 'purchase_order'),
+            'company' => self::selectedCompany($get),
+            'order_number' => (string) ($get('order_number') ?? ''),
+            'order_date' => (string) ($get('order_date') ?? now()),
+            'year' => (string) ($get('year') ?? now()->year),
+            'recipient_name' => (string) ($get('recipient_name') ?? ''),
+            'recipient_phone' => (string) ($get('recipient_phone') ?? ''),
+            'attention' => (string) ($get('attention') ?? ''),
+            'recipient_address' => (string) ($get('recipient_address') ?? ''),
+            'purpose' => (string) ($get('purpose') ?? ''),
+            'requisition_number' => (string) ($get('requisition_number') ?? ''),
+            'quotation_number' => (string) ($get('quotation_number') ?? ''),
+            'purchase_item_name' => (string) ($get('purchase_item_name') ?? ''),
+            'special_comments' => (string) ($get('special_comments') ?? ''),
+            'tax_amount' => (float) ($get('tax_amount') ?? 0),
+            'pph_amount' => (float) ($get('pph_amount') ?? 0),
+            'approval_status' => PurchasePlan::APPROVAL_STATUS_PENDING,
+        ]);
+
+        $items = collect($get('items') ?? [])
+            ->filter(fn (mixed $item): bool => is_array($item))
+            ->map(fn (array $item): PurchasePlanItem => new PurchasePlanItem([
+                'item_name' => (string) ($item['item_name'] ?? ''),
+                'quantity' => (float) ($item['quantity'] ?? 0),
+                'unit' => (string) ($item['unit'] ?? ''),
+                'unit_price' => (float) ($item['unit_price'] ?? 0),
+                'total_cost' => (float) ($item['total_cost'] ?? 0),
+            ]))
+            ->values();
+
+        $record->setRelation('items', $items);
+
+        return $record;
     }
 
     /**

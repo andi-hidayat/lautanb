@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -129,6 +130,16 @@ class PurchaseRequest extends Model
     }
 
     /**
+     * Get the payment recorded for this request.
+     *
+     * @return HasOne<PurchaseRequestPayment, $this>
+     */
+    public function payment(): HasOne
+    {
+        return $this->hasOne(PurchaseRequestPayment::class);
+    }
+
+    /**
      * Get the user who rejected the request.
      *
      * @return BelongsTo<User, $this>
@@ -155,13 +166,13 @@ class PurchaseRequest extends Model
      */
     public function packetAttachmentEntries(): array
     {
-        $this->loadMissing('items.productComparison.purchasePlanItem');
+        $this->loadMissing('items.commercialBidTabulation.purchasePlanItem');
 
         $entries = [];
 
         foreach ($this->items as $item) {
-            $comparison = $item->productComparison;
-            $planItem = $comparison?->purchasePlanItem;
+            $commercialBidTabulation = $item->commercialBidTabulation;
+            $planItem = $commercialBidTabulation?->purchasePlanItem;
 
             if ($planItem !== null) {
                 $this->appendPacketAttachmentEntries(
@@ -171,7 +182,7 @@ class PurchaseRequest extends Model
                 );
             }
 
-            foreach ($comparison?->products ?? [] as $offer) {
+            foreach ($commercialBidTabulation?->products ?? [] as $offer) {
                 if (! is_array($offer)) {
                     continue;
                 }
@@ -179,7 +190,7 @@ class PurchaseRequest extends Model
                 $this->appendPacketAttachmentEntries(
                     $entries,
                     $offer['attachment'] ?? null,
-                    'Product Comparison: '.($offer['product_name'] ?? $comparison->title ?? 'Penawaran')
+                    'Commercial Bid Tabulation: '.($offer['product_name'] ?? $commercialBidTabulation->title ?? 'Penawaran')
                         .' — '.($offer['supplier_name'] ?? 'Supplier'),
                 );
             }

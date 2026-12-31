@@ -2,7 +2,7 @@
 
 namespace App\Filament\Resources\InspectionReports\Schemas;
 
-use Filament\Infolists\Components\TextEntry;
+use Filament\Infolists\Components\ViewEntry;
 use Filament\Schemas\Schema;
 
 class InspectionReportInfolist
@@ -11,15 +11,9 @@ class InspectionReportInfolist
     {
         return $schema
             ->components([
-                TextEntry::make('title')
-                    ->label('Judul Laporan'),
-
-                TextEntry::make('description')
-                    ->label('Deskripsi'),
-
-                TextEntry::make('attachment')
-                    ->label('Lampiran')
-                    ->html()
+                ViewEntry::make('inspection_report_details')
+                    ->hiddenLabel()
+                    ->view('filament.infolists.entries.inspection-report-details')
                     ->columnSpanFull(),
             ]);
     }

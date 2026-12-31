@@ -3,8 +3,10 @@
 namespace App\Filament\Resources\PurchaseRequests\Tables;
 
 use App\Enums\PurchaseRequestStatus;
+use App\Filament\Resources\PurchaseRequests\Actions\PurchaseRequestPaymentActions;
 use App\Filament\Resources\PurchaseRequests\PurchaseRequestResource;
 use App\Models\PurchaseRequest;
+use App\Models\PurchaseRequestPayment;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
@@ -15,8 +17,11 @@ use function Filament\Support\original_request;
 
 class PurchaseRequestsTable
 {
-    public static function configure(Table $table): Table
-    {
+    public static function configure(
+        Table $table,
+        bool $forPaymentQueue = false,
+        bool $forPaidArchive = false,
+    ): Table {
         $columns = [
             TextColumn::make('company')
                 ->badge()
@@ -46,6 +51,25 @@ class PurchaseRequestsTable
                 ->sortable(),
         ];
 
+        if ($forPaidArchive) {
+            $columns = [
+                ...$columns,
+                TextColumn::make('payment.paid_at')
+                    ->label('Tanggal dibayar')
+                    ->date('d M Y')
+                    ->sortable(),
+                TextColumn::make('payment.amount')
+                    ->label('Nilai dibayar')
+                    ->numeric()
+                    ->prefix('Rp '),
+                TextColumn::make('payment.payment_method')
+                    ->label('Metode')
+                    ->formatStateUsing(fn (string $state): string => PurchaseRequestPayment::PAYMENT_METHODS[$state] ?? $state),
+                TextColumn::make('payment.recordedBy.employee.name')
+                    ->label('Dicatat oleh'),
+            ];
+        }
+
         $columns = [
             ...$columns,
             TextColumn::make('director_pending_since')
@@ -63,6 +87,17 @@ class PurchaseRequestsTable
                 ->toggleable(isToggledHiddenByDefault: true),
         ];
 
+        $recordActions = [ViewAction::make()];
+
+        if ($forPaymentQueue) {
+            $recordActions[] = PurchaseRequestPaymentActions::makeRecordPaymentAction();
+        } elseif ($forPaidArchive) {
+            $recordActions[] = PurchaseRequestPaymentActions::makeViewProofAction();
+        } elseif (! $forPaidArchive) {
+            $recordActions[] = EditAction::make()
+                ->visible(fn (PurchaseRequest $record): bool => ! $record->isFullyApprovedAndSigned());
+        }
+
         return $table
             ->columns($columns)
             ->filters([
@@ -73,10 +108,6 @@ class PurchaseRequestsTable
                     ])
                     ->visible(fn (): bool => (bool) auth()->user()?->isStaff() || count(auth()->user()?->allCompanies() ?? []) > 1),
             ])
-            ->recordActions([
-                ViewAction::make(),
-                EditAction::make()
-                    ->visible(fn (PurchaseRequest $record): bool => ! $record->isFullyApprovedAndSigned()),
-            ]);
+            ->recordActions($recordActions);
     }
 }

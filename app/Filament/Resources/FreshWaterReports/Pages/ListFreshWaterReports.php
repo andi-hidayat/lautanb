@@ -10,6 +10,11 @@ class ListFreshWaterReports extends ListRecords
 {
     protected static string $resource = FreshWaterReportResource::class;
 
+    protected function authorizeAccess(): void
+    {
+        abort(403);
+    }
+
     protected function getHeaderActions(): array
     {
         return [

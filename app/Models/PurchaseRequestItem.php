@@ -42,13 +42,13 @@ class PurchaseRequestItem extends Model
     }
 
     /**
-     * Get the product comparison used to source this request item.
+     * Get the commercial bid tabulation used to source this request item.
      *
-     * @return BelongsTo<ProductComparison, $this>
+     * @return BelongsTo<CommercialBidTabulation, $this>
      */
-    public function productComparison(): BelongsTo
+    public function commercialBidTabulation(): BelongsTo
     {
-        return $this->belongsTo(ProductComparison::class);
+        return $this->belongsTo(CommercialBidTabulation::class, 'product_comparison_id');
     }
 
     /**

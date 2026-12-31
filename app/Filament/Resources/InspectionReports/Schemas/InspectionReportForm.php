@@ -19,6 +19,7 @@ use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\HtmlString;
+use Saade\FilamentAutograph\Forms\Components\SignaturePad;
 
 class InspectionReportForm
 {
@@ -153,7 +154,7 @@ class InspectionReportForm
                             ]),
 
                         TextInput::make('inspection_number')
-                            ->label('Nomor Report')
+                            ->label(' Report Number')
                             ->disabled()
                             ->dehydrated()
                             ->prefix('Number')
@@ -204,6 +205,41 @@ class InspectionReportForm
                                 // 'blockquote',
                                 // 'strike',
                                 // 'attachFiles',
+                            ]),
+                    ]),
+
+                Section::make('Tanda Tangan')
+                    ->columns(2)
+                    ->columnSpanFull()
+                    ->schema([
+                        SignaturePad::make('creator_signature')
+                            ->label('Pembuat')
+                            ->default(fn (): ?string => Auth::user()?->getSignatureDataUrl())
+                            ->exportBackgroundColor('#fff')
+                            ->undoable(false)
+                            ->required()
+                            ->belowContent([
+                                Placeholder::make('creator_name')
+                                    ->hiddenLabel()
+                                    ->content(fn (): string => Auth::user()?->name ?? '-')
+                                    ->extraAttributes([
+                                        'class' => 'text-center font-semibold text-gray-950 dark:text-white',
+                                    ]),
+                            ]),
+
+                        SignaturePad::make('supervisor_signature')
+                            ->label('Penandatangan (Atasan)')
+                            ->default(null)
+                            ->exportBackgroundColor('#fff')
+                            ->undoable(false)
+                            ->disabled()
+                            ->belowContent([
+                                Placeholder::make('supervisor_name')
+                                    ->hiddenLabel()
+                                    ->content('Atasan belum ditetapkan')
+                                    ->extraAttributes([
+                                        'class' => 'text-center font-semibold text-gray-950 dark:text-white',
+                                    ]),
                             ]),
                     ]),
 

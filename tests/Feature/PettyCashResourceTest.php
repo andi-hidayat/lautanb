@@ -258,7 +258,9 @@ class PettyCashResourceTest extends TestCase
 
         Livewire::test(ViewPettyCash::class, ['record' => $pettyCash->getRouteKey()])
             ->assertOk()
-            ->assertDontSee('Pembelian ATK')
+            ->assertSee('Buku Kas Kecil')
+            ->assertSee('Pembelian ATK')
+            ->assertSee('5102')
             ->assertDontSee('Transactions');
 
         Livewire::test(EditPettyCash::class, ['record' => $pettyCash->getRouteKey()])

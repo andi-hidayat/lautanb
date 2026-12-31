@@ -400,6 +400,23 @@
         </tbody>
     </table>
 
+    <table class="w-full table-fixed border-collapse">
+        <tbody>
+            <tr>
+                <th class="w-36 border border-slate-300 bg-slate-50 px-3 py-2 text-left font-semibold text-slate-600 dark:border-slate-600 dark:bg-slate-800/70 dark:text-slate-300">Judul</th>
+                <td class="border border-slate-300 px-3 py-2 font-semibold text-slate-900 dark:border-slate-600 dark:text-white">{{ $request->title ?: '-' }}</td>
+            </tr>
+            <tr>
+                <th class="w-36 border border-slate-300 bg-slate-50 px-3 py-2 text-left font-semibold text-slate-600 dark:border-slate-600 dark:bg-slate-800/70 dark:text-slate-300">Deskripsi Singkat</th>
+                <td class="border border-slate-300 px-3 py-2 whitespace-pre-line text-slate-700 dark:border-slate-600 dark:text-slate-200">{{ $request->description ?: '-' }}</td>
+            </tr>
+            <tr>
+                <th class="w-36 border border-slate-300 bg-slate-50 px-3 py-2 text-left font-semibold text-slate-600 dark:border-slate-600 dark:bg-slate-800/70 dark:text-slate-300">Tanggal Terbit</th>
+                <td class="border border-slate-300 px-3 py-2 text-slate-700 dark:border-slate-600 dark:text-slate-200">{{ $request->issue_date?->format('d-m-Y') ?: '-' }}</td>
+            </tr>
+        </tbody>
+    </table>
+
     <table class="items-table w-full table-fixed border-collapse">
         <thead>
             <tr>

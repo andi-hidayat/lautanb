@@ -2,7 +2,7 @@
 
 namespace App\Filament\Resources\PurchaseRequests\Pages;
 
-use App\Actions\ProductComparisons\ValidatePurchaseRequestSources;
+use App\Actions\CommercialBidTabulations\ValidatePurchaseRequestCommercialBidTabulationSources;
 use App\Actions\PurchaseRequests\IssuePurchaseRequestDocument;
 use App\Actions\PurchaseRequests\PreparePurchasePlanAttachments;
 use App\Enums\PurchaseRequestStatus;
@@ -10,6 +10,7 @@ use App\Enums\SignaturePosition;
 use App\Filament\Resources\Concerns\PersistsCreateFormDraft;
 use App\Filament\Resources\PurchaseRequests\PurchaseRequestResource;
 use App\Filament\Resources\PurchaseRequests\Schemas\PurchaseRequestForm;
+use App\Models\ShipCertificate;
 use App\Models\User;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
@@ -25,6 +26,8 @@ class CreatePurchaseRequest extends CreateRecord
 
     protected static bool $canCreateAnother = false;
 
+    protected ?int $certificateId = null;
+
     public function getHeading(): string
     {
         return 'Create Request';
@@ -34,16 +37,64 @@ class CreatePurchaseRequest extends CreateRecord
     {
         parent::mount();
         $this->restoreCreateFormDraft();
+
+        $certificateId = request()->integer('certificate_id');
+
+        if ($certificateId < 1) {
+            return;
+        }
+
+        $certificate = ShipCertificate::query()->find($certificateId);
+
+        if (! $certificate instanceof ShipCertificate || $certificate->purchase_request_id !== null) {
+            return;
+        }
+
+        $creator = Auth::user();
+
+        if (! $creator instanceof User) {
+            abort(403);
+        }
+
+        $this->certificateId = $certificate->getKey();
+        $this->fillForm([
+            'title' => 'Perpanjangan Sertifikat Kapal '.$certificate->ship_name,
+            'description' => 'Perpanjangan '.$certificate->ship_type.' atas nama '.$certificate->ship_name,
+            'needed_at' => now()->setTimezone(config('app.timezone', 'Asia/Jakarta'))->format('Y-m-d H:i:s'),
+            'purchase_tipe' => 'certificate_renewal',
+            'company' => $certificate->company,
+            'division' => $creator->employee?->division,
+            'requested_by' => $creator->getKey(),
+            'user_signature' => $creator->getSignatureDataUrl(),
+            'items' => [
+                [
+                    'item_required_name' => 'Perpanjangan Sertifikat '.$certificate->ship_type,
+                    'description' => 'Perpanjangan sertifikat '.$certificate->ship_name,
+                    'unit' => 'paket',
+                    'unit_price' => $certificate->certificate_cost,
+                    'quantity' => 1,
+                    'total_cost' => $certificate->certificate_cost,
+                ],
+            ],
+        ]);
     }
 
     protected function afterCreate(): void
     {
         $this->clearCreateFormDraft();
+
+        if ($this->certificateId !== null) {
+            ShipCertificate::query()
+                ->whereKey($this->certificateId)
+                ->update(['purchase_request_id' => $this->record->getKey()]);
+        }
     }
 
     protected function mutateFormDataBeforeCreate(array $data): array
     {
-        return PurchaseRequestForm::mergeAttachmentUploadFields($data);
+        $data = PurchaseRequestForm::mergeAttachmentUploadFields($data);
+
+        return PurchaseRequestForm::normalizeItemReferences($data);
     }
 
     protected function handleRecordCreation(array $data): Model
@@ -75,7 +126,7 @@ class CreatePurchaseRequest extends CreateRecord
 
             $accountPaymentMode = $usePerItemAccounts ? 'per_item' : 'single';
 
-            app(ValidatePurchaseRequestSources::class)->handle($data['items'] ?? [], $company);
+            app(ValidatePurchaseRequestCommercialBidTabulationSources::class)->handle($data['items'] ?? [], $company);
 
             if (blank($division)) {
                 throw ValidationException::withMessages([

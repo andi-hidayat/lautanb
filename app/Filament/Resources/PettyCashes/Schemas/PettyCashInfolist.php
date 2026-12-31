@@ -2,7 +2,7 @@
 
 namespace App\Filament\Resources\PettyCashes\Schemas;
 
-use Filament\Infolists\Components\TextEntry;
+use Filament\Infolists\Components\ViewEntry;
 use Filament\Schemas\Schema;
 
 class PettyCashInfolist
@@ -11,36 +11,10 @@ class PettyCashInfolist
     {
         return $schema
             ->components([
-                TextEntry::make('number')
-                    ->label('No'),
-                TextEntry::make('date')
-                    ->label('Date')
-                    ->date(),
-                TextEntry::make('pr_number')
-                    ->label('PR Number')
-                    ->placeholder('-'),
-                TextEntry::make('coa')
-                    ->label('COA')
-                    ->placeholder('-'),
-                TextEntry::make('description')
-                    ->label('Description')
-                    ->placeholder('-')
+                ViewEntry::make('petty_cash_form')
+                    ->hiddenLabel()
+                    ->view('petty-cashes.form-sheet')
                     ->columnSpanFull(),
-                TextEntry::make('debit')
-                    ->label('Debit')
-                    ->money('IDR'),
-                TextEntry::make('credit')
-                    ->label('Credit')
-                    ->money('IDR'),
-                TextEntry::make('balance')
-                    ->label('Balance')
-                    ->money('IDR'),
-                TextEntry::make('created_at')
-                    ->label('Created at')
-                    ->dateTime(),
-                TextEntry::make('updated_at')
-                    ->label('Updated at')
-                    ->dateTime(),
             ]);
     }
 }

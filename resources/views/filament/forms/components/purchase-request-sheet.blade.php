@@ -344,12 +344,21 @@
     x-data="{
         form: @entangle($rootStatePath),
         items: @entangle($itemsPath),
-        comparisonData: @js($productComparisonData),
+        itemsPath: @js($itemsPath),
+        referenceOptions: @js($referenceOptions),
 
         init() {
             if (!this.items || Object.keys(this.items).length === 0) {
                 this.items = { [this.newKey()]: this.makeItem() };
             }
+
+            this.itemRows().forEach(({ item }) => {
+                if (!Array.isArray(item.reference)) {
+                    item.reference = item.reference
+                        ? String(item.reference).split(' — ').filter(Boolean)
+                        : [];
+                }
+            });
         },
 
         newKey() {
@@ -364,7 +373,7 @@
         makeItem() {
             return {
                 product_comparison_id: null,
-                reference: '',
+                reference: [],
                 item_required_name: '',
                 supplier_name: '',
                 unit_price: 0,
@@ -401,10 +410,52 @@
 
             if (Array.isArray(this.items)) {
                 this.items.splice(Number(key), 1);
+            } else {
+                delete this.items[key];
+            }
+
+            this.syncItemsToServer();
+        },
+
+        referenceKeys() {
+            return [...new Set(this.itemRows().flatMap(({ item }) => (
+                Array.isArray(item.reference) ? item.reference : []
+            )).filter((reference) => typeof reference === 'string' && reference !== ''))];
+        },
+
+        availableReferenceOptions() {
+            const attachedReferences = new Set(this.referenceKeys());
+
+            return Object.entries(this.referenceOptions)
+                .filter(([key]) => !attachedReferences.has(key))
+                .map(([key, label]) => ({ key, label }));
+        },
+
+        syncItemsToServer() {
+            $wire.$set(this.itemsPath, JSON.parse(JSON.stringify(this.items)));
+        },
+
+        attachReference(item, reference) {
+            if (!reference || this.referenceKeys().includes(reference)) {
                 return;
             }
 
-            delete this.items[key];
+            if (!Array.isArray(item.reference)) {
+                item.reference = [];
+            }
+
+            item.reference.push(reference);
+            this.syncItemsToServer();
+        },
+
+        removeReference(reference) {
+            this.itemRows().forEach(({ item }) => {
+                item.reference = Array.isArray(item.reference)
+                    ? item.reference.filter((itemReference) => itemReference !== reference)
+                    : [];
+            });
+
+            this.syncItemsToServer();
         },
 
         amount(value) {
@@ -445,27 +496,6 @@
             });
         },
 
-        applyComparison(item, comparisonId) {
-            const comparison = this.comparisonData?.[comparisonId];
-
-            if (!comparison) {
-                return;
-            }
-
-            Object.assign(item, {
-                product_comparison_id: Number(comparisonId),
-                item_required_name: comparison.item_required_name,
-                supplier_name: comparison.supplier_name,
-                unit: comparison.unit,
-                unit_price: comparison.unit_price,
-                quantity: comparison.quantity,
-                shipping_cost: comparison.shipping_cost,
-                tax_amount: comparison.tax_amount,
-                reference: comparison.reference,
-                total_cost: comparison.total_cost + this.amount(item.pph_amount),
-            });
-        },
-
         grandTotal() {
             return this.itemRows().reduce((total, row) => total + this.itemTotal(row.item), 0);
         },
@@ -486,10 +516,11 @@
                 : date.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: '2-digit' });
         },
     }"
+    x-on:purchase-request-remove-reference.window="removeReference($event.detail.reference)"
     class="pr-sheet-wrap"
 >
     <div class="pr-sheet">
-        @include('filament.forms.components.product-comparison-header', [
+        @include('filament.forms.components.commercial-bid-tabulation-header', [
             'company' => $company,
             'title' => 'FORM PERMINTAAN DANA',
             'documentRows' => $documentRows,
@@ -564,19 +595,16 @@
                             </button>
                         </td>
                         <td>
-                            <label class="pr-field-label">Impor Perbandingan</label>
+                            <label class="pr-field-label">Referensi</label>
                             <select
                                 class="pr-select"
-                                x-model="row.item.product_comparison_id"
-                                x-on:change="applyComparison(row.item, $event.target.value)"
+                                x-on:change="attachReference(row.item, $event.target.value); $event.target.value = ''"
                             >
-                                <option value="">Pilih perbandingan</option>
-                                @foreach ($productComparisonOptions as $comparisonId => $comparisonLabel)
-                                    <option value="{{ $comparisonId }}">{{ $comparisonLabel }}</option>
-                                @endforeach
+                                <option value="">Pilih referensi untuk dilampirkan</option>
+                                <template x-for="option in availableReferenceOptions()" :key="option.key">
+                                    <option :value="option.key" x-text="option.label"></option>
+                                </template>
                             </select>
-                            <label class="pr-field-label">Referensi</label>
-                            <input class="pr-input" type="text" x-model="row.item.reference" maxlength="255">
                         </td>
                         <td>
                             <label class="pr-field-label">Nama Item</label>

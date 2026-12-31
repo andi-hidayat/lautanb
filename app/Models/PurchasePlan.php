@@ -35,6 +35,7 @@ use Illuminate\Validation\ValidationException;
     'tax_percentage',
     'tax_amount',
     'pph_amount',
+    'creator_signature',
 ])]
 class PurchasePlan extends Model
 {

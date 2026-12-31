@@ -2,7 +2,7 @@
 
 namespace App\Filament\Resources\PurchaseRequests\Pages;
 
-use App\Actions\ProductComparisons\ValidatePurchaseRequestSources;
+use App\Actions\CommercialBidTabulations\ValidatePurchaseRequestCommercialBidTabulationSources;
 use App\Actions\PurchaseRequests\GeneratePurchaseRequestPacket;
 use App\Enums\PurchaseRequestStatus;
 use App\Enums\SignaturePosition;
@@ -35,6 +35,7 @@ class EditPurchaseRequest extends EditRecord
     {
         $record = $this->getRecord();
         $data = PurchaseRequestForm::mergeAttachmentUploadFields($data);
+        $data = PurchaseRequestForm::normalizeItemReferences($data);
         $user = Auth::user();
         $accountPaymentMode = $record->account_payment_mode ?? 'single';
 
@@ -146,7 +147,7 @@ class EditPurchaseRequest extends EditRecord
             }
         }
 
-        app(ValidatePurchaseRequestSources::class)->handle(
+        app(ValidatePurchaseRequestCommercialBidTabulationSources::class)->handle(
             $data['items'] ?? [],
             (string) $record->company,
         );

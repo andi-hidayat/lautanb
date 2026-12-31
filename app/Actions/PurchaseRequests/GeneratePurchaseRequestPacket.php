@@ -37,7 +37,7 @@ class GeneratePurchaseRequestPacket
         $purchaseRequest->loadMissing([
             'requestedBy.employee',
             'approvalHistories.actor',
-            'items.productComparison.purchasePlanItem.purchasePlan',
+            'items.commercialBidTabulation.purchasePlanItem.purchasePlan',
         ]);
 
         $attachments = $this->collectAttachments($purchaseRequest);

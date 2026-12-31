@@ -55,10 +55,15 @@ class InspectionReportFormTest extends TestCase
             ->assertSee('Judul Laporan')
             ->assertSee('PT LAUTAN BERKAH INTERNASIONAL')
             ->assertSee('company-logo.png')
+            ->assertSee('Pembuat')
+            ->assertSee($creator->name)
+            ->assertSee('Penandatangan (Atasan)')
+            ->assertSee('Atasan belum ditetapkan')
             ->fillForm([
                 'title' => 'Pemeriksaan Area Mesin',
                 'description' => 'Tekanan normal',
                 'attachment' => '<p>Catatan manometer</p>',
+                'creator_signature' => 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB',
             ])
             ->call('create')
             ->assertHasNoFormErrors();
@@ -67,6 +72,11 @@ class InspectionReportFormTest extends TestCase
 
         $this->assertSame('Pemeriksaan Area Mesin', $report->title);
         $this->assertSame('Tekanan normal', $report->description);
+        $this->assertSame(
+            'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB',
+            $report->creator_signature,
+        );
+        $this->assertNull($report->supervisor_signature);
 
         Livewire::test(ViewInspectionReport::class, ['record' => $report->getRouteKey()])
             ->assertSee('Pemeriksaan Area Mesin')

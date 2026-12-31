@@ -38,7 +38,7 @@ class CreateInspectionReport extends CreateRecord
             unset($data['company'], $data['division']);
 
             $data['inspection_number'] = app(GenerateInspectionReportNumber::class)
-                ->reserve($creator, $company, $division);
+                ->preview($creator, $company, $division);
 
             return parent::handleRecordCreation($data);
         });

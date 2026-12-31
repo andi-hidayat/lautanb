@@ -207,11 +207,14 @@ class DashboardPanelProvider extends PanelProvider
                         function createClockComponent(statePath = 'data.needed_at') {
                             return {
                                 timer: null,
-                                update() {
+                                update({ syncToServer = false } = {}) {
                                     const input = this.$el;
                                     if (!input) return;
                                     const val = getJakartaTime();
                                     input.value = val;
+
+                                    if (!syncToServer) return;
+
                                     input.dispatchEvent(new Event('input', { bubbles: true }));
                                     input.dispatchEvent(new Event('change', { bubbles: true }));
 
@@ -229,9 +232,7 @@ class DashboardPanelProvider extends PanelProvider
 
                                     const form = this.$el?.closest('form');
                                     if (form) {
-                                        form.addEventListener('submit', () => {
-                                            this.update();
-                                        });
+                                        form.addEventListener('submit', () => this.update({ syncToServer: true }), { capture: true });
                                     }
                                 },
                                 destroy() {

@@ -109,6 +109,8 @@ class PurchaseRequestResource extends Resource
             'index' => ListPurchaseRequests::route('/'),
             'oversla' => Pages\ListOverSlaPurchaseRequests::route('/oversla'),
             'completed' => Pages\ListCompletedPurchaseRequests::route('/completed'),
+            'payment-queue' => Pages\ListPurchaseRequestsForPayment::route('/payment-queue'),
+            'paid' => Pages\ListPaidPurchaseRequests::route('/paid'),
             'create' => CreatePurchaseRequest::route('/create'),
             'view' => ViewPurchaseRequest::route('/{record}'),
             'edit' => EditPurchaseRequest::route('/{record}/edit'),
@@ -133,6 +135,20 @@ class PurchaseRequestResource extends Resource
                 ->sort(5)
                 ->url(static::getUrl('completed'))
                 ->isActiveWhen(fn (): bool => original_request()->routeIs(static::getRouteBaseName().'.completed')),
+            NavigationItem::make('PERDA untuk Dibayar')
+                ->key(static::class.'.payment-queue')
+                ->group(static::getNavigationGroup())
+                ->icon(Heroicon::OutlinedBanknotes)
+                ->sort(6)
+                ->url(static::getUrl('payment-queue'))
+                ->isActiveWhen(fn (): bool => original_request()->routeIs(static::getRouteBaseName().'.payment-queue')),
+            NavigationItem::make('PERDA Sudah Dibayar')
+                ->key(static::class.'.paid')
+                ->group(static::getNavigationGroup())
+                ->icon(Heroicon::OutlinedCheckCircle)
+                ->sort(7)
+                ->url(static::getUrl('paid'))
+                ->isActiveWhen(fn (): bool => original_request()->routeIs(static::getRouteBaseName().'.paid')),
         ];
     }
 

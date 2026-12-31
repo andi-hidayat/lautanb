@@ -2,13 +2,15 @@
 
 namespace Tests\Feature;
 
-use App\Actions\ProductComparisons\ValidatePurchaseRequestSources;
+use App\Actions\CommercialBidTabulations\ValidatePurchaseRequestCommercialBidTabulationSources;
 use App\Actions\PurchaseRequests\IssuePurchaseRequestDocument;
 use App\Actions\PurchaseRequests\PreparePurchasePlanAttachments;
 use App\Filament\Resources\PurchaseRequests\Pages\CreatePurchaseRequest;
 use App\Filament\Resources\PurchaseRequests\Pages\ViewPurchaseRequest;
+use App\Models\CommercialBidTabulation;
 use App\Models\Employee;
-use App\Models\ProductComparison;
+use App\Models\InspectionReport;
+use App\Models\PettyCash;
 use App\Models\PurchasePlan;
 use App\Models\PurchasePlanItem;
 use App\Models\PurchaseRequest;
@@ -48,18 +50,137 @@ class CreatePurchaseRequestTest extends TestCase
             ->assertDontSee('Description')
             ->assertSee('page')
             ->assertSee('Purchase Title')
+            ->assertSee('Requested by')
+            ->assertSee('Waktu Pengajuan')
             ->assertSee('Comment')
             ->assertSee('Keterangan')
+            ->assertDontSee('Purchase Tipe')
             ->assertDontSee('Shipping')
             ->assertSee('Referensi')
+            ->assertSee('Belum ada lampiran referensi. Pilih referensi pada item untuk menambahkan dokumen ke lampiran ini.')
             ->assertFormFieldExists('image_attachments')
             ->assertFormFieldExists('pdf_attachments')
-            ->assertFormFieldExists('purchase_plan_ids')
+            ->assertDontSee('Lampirkan PO / SO')
+            ->assertDontSee('Pilih PO atau SO yang Anda buat sendiri.')
             ->assertSee('Tambah Item')
             ->assertSee('Grand Total (IDR)')
             ->assertFormSet([
                 'purchase_request_number' => '001/LBI/IT/IX/26',
             ]);
+    }
+
+    public function test_a_selected_reference_is_rendered_as_a_removable_document_attachment(): void
+    {
+        $user = $this->userInDivision('it');
+        $this->configureDivisionDocuments('it');
+        $this->actingAs($user);
+
+        $report = InspectionReport::query()->create([
+            'inspection_number' => 'IR-ATT-1',
+            'title' => 'Pemeriksaan mesin utama',
+            'description' => 'Pemeriksaan berkala.',
+            'document_report_type' => 'Inspeksi',
+        ]);
+
+        $page = Livewire::test(CreatePurchaseRequest::class)
+            ->set('data.items', [
+                'reference-test' => [
+                    'reference' => ['inspection-report:'.$report->getKey()],
+                ],
+            ])
+            ->assertSee('Lampiran Referensi')
+            ->assertSee('IR-ATT-1')
+            ->assertSee('Pemeriksaan mesin utama')
+            ->assertSee('Hapus Lampiran')
+            ->assertSee('purchase-request-remove-reference');
+
+        $document = new \DOMDocument;
+        $previousLibxmlErrorSetting = libxml_use_internal_errors(true);
+
+        try {
+            $htmlWasLoaded = $document->loadHTML($page->html());
+        } finally {
+            libxml_clear_errors();
+            libxml_use_internal_errors($previousLibxmlErrorSetting);
+        }
+
+        $this->assertTrue($htmlWasLoaded);
+
+        $xpath = new \DOMXPath($document);
+        $attachmentSection = $xpath->query('//section[.//h2[normalize-space(.)="Lampiran"]]')->item(0);
+        $referenceSection = $xpath->query('//section[.//h2[normalize-space(.)="Lampiran Referensi"]]')->item(0);
+
+        $this->assertNotNull($attachmentSection);
+        $this->assertNotNull($referenceSection);
+        $this->assertStringContainsString('Lampiran Gambar', $attachmentSection->textContent);
+        $this->assertStringContainsString('Lampiran Dokumen PDF', $attachmentSection->textContent);
+        $this->assertStringNotContainsString('Lampirkan PO / SO', $attachmentSection->textContent);
+        $this->assertStringNotContainsString('Lampiran Referensi', $attachmentSection->textContent);
+        $this->assertStringContainsString('IR-ATT-1', $referenceSection->textContent);
+        $this->assertStringNotContainsString('Lampiran Dokumen PDF', $referenceSection->textContent);
+        $this->assertStringNotContainsString('Lampirkan PO / SO', $referenceSection->textContent);
+    }
+
+    public function test_a_legacy_product_comparison_reference_renders_as_a_commercial_bid_tabulation(): void
+    {
+        $user = $this->userInDivision('it');
+        $this->configureDivisionDocuments('it');
+        $this->actingAs($user);
+
+        $commercialBidTabulation = CommercialBidTabulation::factory()->create([
+            'company' => 'lbi',
+            'title' => 'Legacy Bid Tabulation',
+        ]);
+
+        Livewire::test(CreatePurchaseRequest::class)
+            ->set('data.items', [
+                'legacy-reference' => [
+                    'reference' => ['product-comparison:'.$commercialBidTabulation->getKey()],
+                ],
+            ])
+            ->assertSee('Commercial Bid Tabulation — Legacy Bid Tabulation')
+            ->assertSee('product-comparison:'.$commercialBidTabulation->getKey());
+    }
+
+    public function test_petty_cash_records_are_available_as_purchase_request_references(): void
+    {
+        $user = $this->userInDivision('it');
+        $this->configureDivisionDocuments('it');
+        $this->actingAs($user);
+
+        $pettyCash = PettyCash::query()->create([
+            'number' => 17,
+            'date' => '2026-10-28',
+            'pr_number' => 'PR-PETTY-17',
+            'coa' => '5101',
+            'description' => 'Kas operasional',
+            'debit' => 12500,
+            'credit' => 0,
+            'balance' => 12500,
+            'items' => [[
+                'number' => 17,
+                'date' => '2026-10-28',
+                'pr_number' => 'PR-PETTY-17',
+                'coa' => '5101',
+                'description' => 'Kas operasional',
+                'debit' => 12500,
+                'credit' => 0,
+                'balance' => 12500,
+            ]],
+        ]);
+
+        Livewire::test(CreatePurchaseRequest::class)
+            ->assertSee('Kas Kecil — #17 — Kas operasional')
+            ->set('data.items', [
+                'petty-cash-reference' => [
+                    'reference' => ['petty-cash:'.$pettyCash->getKey()],
+                ],
+            ])
+            ->assertSee('Lampiran Referensi')
+            ->assertSee('Buku Kas Kecil')
+            ->assertSee('PR-PETTY-17')
+            ->assertSee('5101')
+            ->assertSee('purchase-request-remove-reference');
     }
 
     public function test_the_create_form_restores_its_draft_after_refresh(): void
@@ -310,7 +431,7 @@ class CreatePurchaseRequestTest extends TestCase
         }
     }
 
-    public function test_the_purchase_plan_picker_only_shows_the_current_users_po_and_so(): void
+    public function test_purchase_plans_remain_available_as_references_without_an_attachment_picker(): void
     {
         $user = $this->userInDivision('it');
         $otherUser = User::factory()->create();
@@ -347,8 +468,10 @@ class CreatePurchaseRequestTest extends TestCase
         Livewire::test(CreatePurchaseRequest::class)
             ->assertSee('OWN-PO-PLAN')
             ->assertSee('OWN-SO-PLAN')
-            ->assertDontSee('OTHER-USER-PLAN')
-            ->assertDontSee('UNASSIGNED-LEGACY-PLAN');
+            ->assertSee('OTHER-USER-PLAN')
+            ->assertSee('UNASSIGNED-LEGACY-PLAN')
+            ->assertDontSee('Lampirkan PO / SO')
+            ->assertDontSee('Pilih PO atau SO yang Anda buat sendiri.');
     }
 
     public function test_a_service_order_created_by_the_current_user_can_be_attached(): void
@@ -544,7 +667,46 @@ class CreatePurchaseRequestTest extends TestCase
         ]);
     }
 
-    public function test_a_selected_comparison_offer_populates_a_purchase_request_item(): void
+    public function test_a_selected_reference_is_saved_as_text_on_its_purchase_request_item(): void
+    {
+        $user = $this->userInDivision('it');
+        $this->configureDivisionDocuments('it');
+        $this->actingAs($user);
+
+        $report = InspectionReport::query()->create([
+            'inspection_number' => 'IR-PR-1',
+            'title' => 'Pemeriksaan mesin utama',
+            'description' => 'Pemeriksaan berkala.',
+            'document_report_type' => 'Inspeksi',
+        ]);
+
+        Livewire::test(CreatePurchaseRequest::class)
+            ->fillForm([
+                'title' => 'Permintaan Perpanjangan Sertifikat',
+                'needed_at' => '2026-11-01',
+                'requested_by' => $user->id,
+                'pay_to' => 'PT Contoh',
+                'bank_merchant_name' => 'BCA',
+                'account_number' => '123456789',
+                'items' => [
+                    [
+                        'item_required_name' => 'Perpanjangan sertifikat',
+                        'unit_price' => 5000000,
+                        'quantity' => 1,
+                        'reference' => ['inspection-report:'.$report->getKey()],
+                    ],
+                ],
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $this->assertDatabaseHas('purchase_request_items', [
+            'item_required_name' => 'Perpanjangan sertifikat',
+            'reference' => 'inspection-report:'.$report->getKey(),
+        ]);
+    }
+
+    public function test_a_selected_commercial_bid_tabulation_offer_populates_a_purchase_request_item(): void
     {
         $user = $this->userInDivision('it');
         $this->configureDivisionDocuments('it');
@@ -556,7 +718,7 @@ class CreatePurchaseRequestTest extends TestCase
             'quantity' => 3,
             'unit' => 'unit',
         ]);
-        $comparison = ProductComparison::factory()->create([
+        $commercialBidTabulation = CommercialBidTabulation::factory()->create([
             'company' => 'lbi',
             'title' => 'Network Switch Offers',
             'purchase_plan_item_id' => $purchasePlanItem->id,
@@ -594,7 +756,7 @@ class CreatePurchaseRequestTest extends TestCase
         $itemKey = array_key_first($component->get('data.items'));
 
         $component
-            ->set("data.items.{$itemKey}.product_comparison_id", $comparison->id)
+            ->set("data.items.{$itemKey}.product_comparison_id", $commercialBidTabulation->id)
             ->assertSet("data.items.{$itemKey}.reference", 'Network Switch Offers — Quote Q-100')
             ->set("data.items.{$itemKey}.pph_amount", 5000)
             ->assertSet("data.items.{$itemKey}.total_cost", 3085000)
@@ -602,7 +764,7 @@ class CreatePurchaseRequestTest extends TestCase
             ->assertHasNoFormErrors();
 
         $this->assertDatabaseHas('purchase_request_items', [
-            'product_comparison_id' => $comparison->id,
+            'product_comparison_id' => $commercialBidTabulation->id,
             'item_required_name' => 'Network Switch',
             'supplier_name' => 'Supplier A',
             'unit' => 'unit',
@@ -622,11 +784,11 @@ class CreatePurchaseRequestTest extends TestCase
         ]);
     }
 
-    public function test_a_comparison_from_another_company_cannot_be_used_as_a_request_source(): void
+    public function test_a_tabulation_from_another_company_cannot_be_used_as_a_request_source(): void
     {
         $purchasePlan = PurchasePlan::factory()->create(['company' => 'lbi']);
         $purchasePlanItem = PurchasePlanItem::factory()->for($purchasePlan)->create();
-        $comparison = ProductComparison::factory()->create([
+        $commercialBidTabulation = CommercialBidTabulation::factory()->create([
             'company' => 'lbi',
             'purchase_plan_item_id' => $purchasePlanItem->id,
             'selection_rationale' => 'Selected based on technical requirements.',
@@ -641,13 +803,13 @@ class CreatePurchaseRequestTest extends TestCase
         ]);
 
         try {
-            app(ValidatePurchaseRequestSources::class)->handle([
-                ['product_comparison_id' => $comparison->id],
+            app(ValidatePurchaseRequestCommercialBidTabulationSources::class)->handle([
+                ['product_comparison_id' => $commercialBidTabulation->id],
             ], 'lba');
             $this->fail('A comparison belonging to another company should not be accepted.');
         } catch (ValidationException $exception) {
             $this->assertSame(
-                'Perbandingan produk harus berasal dari Purchase Plan perusahaan yang sama dan memiliki satu penawaran terpilih.',
+                'Commercial Bid Tabulation harus berasal dari Purchase Plan perusahaan yang sama dan memiliki satu penawaran terpilih.',
                 $exception->errors()['data.items.0.product_comparison_id'][0],
             );
         }

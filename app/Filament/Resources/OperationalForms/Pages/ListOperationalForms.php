@@ -10,6 +10,11 @@ class ListOperationalForms extends ListRecords
 {
     protected static string $resource = OperationalFormResource::class;
 
+    protected function authorizeAccess(): void
+    {
+        abort(403);
+    }
+
     protected function getHeaderActions(): array
     {
         return [

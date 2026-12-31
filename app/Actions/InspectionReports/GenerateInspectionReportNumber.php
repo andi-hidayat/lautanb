@@ -6,7 +6,6 @@ use App\Models\InspectionReportDocumentSetting;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
 
 class GenerateInspectionReportNumber
 {
@@ -36,17 +35,15 @@ class GenerateInspectionReportNumber
         return $setting->formatInspectionNumber($sequence, $date->month, $date->year);
     }
 
-    public function reserve(User $creator, ?string $company = null, ?string $division = null): string
+    public function reserve(User $creator, ?string $company = null, ?string $division = null): ?string
     {
         $identity = $this->numberingIdentity($creator, $company, $division);
 
         if ($identity === null) {
-            throw ValidationException::withMessages([
-                'data.inspection_number' => 'Perusahaan, divisi, atau jabatan yang dipilih tidak sesuai dengan data inputer.',
-            ]);
+            return null;
         }
 
-        return DB::transaction(function () use ($identity): string {
+        return DB::transaction(function () use ($identity): ?string {
             $setting = $this->settingFor(
                 $identity['company'],
                 $identity['division'],
@@ -56,9 +53,7 @@ class GenerateInspectionReportNumber
                 ->first();
 
             if (! $setting) {
-                throw ValidationException::withMessages([
-                    'data.inspection_number' => 'Pengaturan nomor inspeksi untuk jabatan dan divisi Anda belum tersedia. Hubungi admin.',
-                ]);
+                return null;
             }
 
             $date = now();

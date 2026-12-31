@@ -2,13 +2,16 @@
 
 namespace App\Filament\Widgets;
 
+use App\Enums\PurchaseRequestStatus;
+use App\Filament\Resources\PurchaseRequests\PurchaseRequestResource;
+use App\Models\CommercialBidTabulation;
 use App\Models\Employee;
 use App\Models\PettyCash;
-use App\Models\ProductComparison;
 use App\Models\PurchasePlan;
 use App\Models\PurchasePlanItem;
 use App\Models\PurchaseRequest;
 use App\Models\PurchaseRequestItem;
+use App\Models\PurchaseRequestPayment;
 use App\Models\Ticket;
 use App\Models\User;
 use Filament\Widgets\StatsOverviewWidget;
@@ -33,22 +36,22 @@ class DashboardStatsWidget extends StatsOverviewWidget
             ->orderByDesc('number')
             ->value('balance') ?? 0;
 
-        // Total jumlah product comparison
-        $productComparisons = ProductComparison::query();
+        // Total commercial bid tabulations
+        $commercialBidTabulations = CommercialBidTabulation::query();
         $purchasePlans = PurchasePlan::query();
         $purchasePlanItems = PurchasePlanItem::query();
         $purchaseRequests = PurchaseRequest::query();
         $purchaseRequestItems = PurchaseRequestItem::query();
 
         if ($company !== null) {
-            $productComparisons->where('company', $company);
+            $commercialBidTabulations->where('company', $company);
             $purchasePlans->where('company', $company);
             $purchasePlanItems->whereHas('purchasePlan', fn (Builder $query): Builder => $query->where('company', $company));
             $purchaseRequests->where('company', $company);
             $purchaseRequestItems->whereHas('purchaseRequest', fn (Builder $query): Builder => $query->where('company', $company));
         }
 
-        $totalProductComparisons = $productComparisons->count();
+        $totalCommercialBidTabulations = $commercialBidTabulations->count();
 
         // Total jumlah purchase plan dan nilai total rupiahnya
         $totalPurchasePlans = $purchasePlans->count();
@@ -57,6 +60,23 @@ class DashboardStatsWidget extends StatsOverviewWidget
         // Total jumlah purchase request dan total nilai keseluruhan
         $totalPurchaseRequests = $purchaseRequests->count();
         $totalPurchaseRequestValue = (float) $purchaseRequestItems->sum('total_cost');
+
+        $unpaidPurchaseRequests = PurchaseRequestResource::getEloquentQuery()
+            ->where('status', PurchaseRequestStatus::Approved->value)
+            ->whereDoesntHave('payment');
+        $unpaidPurchaseRequestCount = (clone $unpaidPurchaseRequests)->count();
+        $unpaidPurchaseRequestValue = (float) (clone $unpaidPurchaseRequests)->sum('total_cost');
+
+        $paidPurchaseRequests = PurchaseRequestResource::getEloquentQuery()
+            ->where('status', PurchaseRequestStatus::Approved->value)
+            ->whereHas('payment');
+        $paidPurchaseRequestCount = (clone $paidPurchaseRequests)->count();
+        $paidPurchaseRequestValue = (float) PurchaseRequestPayment::query()
+            ->whereIn(
+                'purchase_request_id',
+                (clone $paidPurchaseRequests)->select('purchase_requests.id'),
+            )
+            ->sum('amount');
 
         // Total ticket
         $totalTickets = Ticket::count();
@@ -73,12 +93,12 @@ class DashboardStatsWidget extends StatsOverviewWidget
                 ->descriptionIcon('heroicon-m-banknotes')
                 ->color('success'),
 
-            Stat::make('Total Product Comparison', number_format($totalProductComparisons, 0, ',', '.'))
-                ->description('Total of Product Comparison')
+            Stat::make('Commercial Bid Tabulation', number_format($totalCommercialBidTabulations, 0, ',', '.'))
+                ->description('Total commercial bid tabulations')
                 ->descriptionIcon('heroicon-m-squares-2x2')
                 ->color('info'),
 
-            Stat::make('Total Purchase Planning', number_format($totalPurchasePlans, 0, ',', '.'))
+            Stat::make('Total PO / SO', number_format($totalPurchasePlans, 0, ',', '.'))
                 ->description('Amount: Rp '.number_format($totalPurchasePlanValue, 0, ',', '.'))
                 ->descriptionIcon('heroicon-m-clipboard-document-list')
                 ->color('warning'),
@@ -87,6 +107,18 @@ class DashboardStatsWidget extends StatsOverviewWidget
                 ->description('Amount: Rp '.number_format($totalPurchaseRequestValue, 0, ',', '.'))
                 ->descriptionIcon('heroicon-m-document-text')
                 ->color('primary'),
+
+            Stat::make('PERDA Belum Dibayar', number_format($unpaidPurchaseRequestCount, 0, ',', '.'))
+                ->description('Total: '.PurchaseRequest::formatRupiah($unpaidPurchaseRequestValue))
+                ->descriptionIcon('heroicon-m-banknotes')
+                ->color($unpaidPurchaseRequestCount > 0 ? 'warning' : 'success')
+                ->url(PurchaseRequestResource::getUrl('payment-queue')),
+
+            Stat::make('PERDA Sudah Dibayar', number_format($paidPurchaseRequestCount, 0, ',', '.'))
+                ->description('Total: '.PurchaseRequest::formatRupiah($paidPurchaseRequestValue))
+                ->descriptionIcon('heroicon-m-check-circle')
+                ->color('success')
+                ->url(PurchaseRequestResource::getUrl('paid')),
 
             Stat::make('Total Ticket', number_format($totalTickets, 0, ',', '.'))
                 ->description('Total of Ticket')

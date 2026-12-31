@@ -40,13 +40,13 @@ class PurchasePlanItem extends Model
     }
 
     /**
-     * Get the product comparisons for this planned item.
+     * Get the commercial bid tabulations for this planned item.
      *
-     * @return HasMany<ProductComparison, $this>
+     * @return HasMany<CommercialBidTabulation, $this>
      */
-    public function productComparisons(): HasMany
+    public function commercialBidTabulations(): HasMany
     {
-        return $this->hasMany(ProductComparison::class);
+        return $this->hasMany(CommercialBidTabulation::class, 'purchase_plan_item_id');
     }
 
     /**

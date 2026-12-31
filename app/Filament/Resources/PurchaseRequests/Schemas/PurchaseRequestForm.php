@@ -4,12 +4,15 @@ namespace App\Filament\Resources\PurchaseRequests\Schemas;
 
 use App\Enums\PurchaseRequestStatus;
 use App\Enums\SignaturePosition;
-use App\Models\ProductComparison;
+use App\Models\CommercialBidTabulation;
+use App\Models\InspectionReport;
+use App\Models\PettyCash;
 use App\Models\PurchasePlan;
 use App\Models\PurchaseRequest;
 use App\Models\PurchaseRequestDocumentSetting;
 use App\Models\PurchaseRequestItem;
 use App\Models\PurchaseRequestType;
+use App\Models\ShipCertificate;
 use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
@@ -189,6 +192,38 @@ class PurchaseRequestForm
                     ])
                     ->columnSpanFull(),
 
+                Grid::make([
+                    'default' => 3,
+                ])
+                    ->schema([
+                        TextInput::make('title')
+                            ->label('Purchase Title')
+                            ->disabled(fn (?PurchaseRequest $record): bool => ! self::canEditRequesterFields($record))
+                            ->required(),
+                        Select::make('requested_by')
+                            ->relationship('requestedBy', 'email', fn ($query) => $query->with('employee'))
+                            ->getOptionLabelUsing(fn ($value) => User::with('employee')->find($value)?->employee?->name)
+                            ->searchable()
+                            ->preload()
+                            ->default(fn () => Auth::id())
+                            ->disabled(fn (string $operation, ?PurchaseRequest $record): bool => $operation === 'create' || ! self::canEditRequesterFields($record))
+                            ->dehydrated()
+                            ->live(),
+                        TextInput::make('needed_at')
+                            ->label('Waktu Pengajuan')
+                            ->readOnly()
+                            ->disabled(fn (?PurchaseRequest $record): bool => ! self::canEditRequesterFields($record))
+                            ->dehydrated()
+                            ->default(fn () => now()->setTimezone(config('app.timezone', 'Asia/Jakarta'))->format('Y-m-d H:i:s'))
+                            ->extraAttributes([
+                                'wire:ignore' => true,
+                            ])
+                            ->extraInputAttributes([
+                                'x-data' => 'realtimeClock',
+                            ]),
+                    ])
+                    ->columnSpanFull(),
+
                 ToggleButtons::make('company')
                     ->label('Ajukan Sebagai Perusahaan (Switcher):')
                     ->options(fn (Get $get): array => self::purchaseRequestCompanyOptions($get('division')))
@@ -264,36 +299,10 @@ class PurchaseRequestForm
                     ))
                     ->columnSpanFull(),
 
-                TextInput::make('title')
-                    ->label('Purchase Title')
-                    ->disabled(fn (?PurchaseRequest $record): bool => ! self::canEditRequesterFields($record))
-                    ->required(),
-                Select::make('requested_by')
-                    ->relationship('requestedBy', 'email', fn ($query) => $query->with('employee'))
-                    ->getOptionLabelUsing(fn ($value) => User::with('employee')->find($value)?->employee?->name)
-                    ->searchable()
-                    ->preload()
-                    ->default(fn () => Auth::id())
-                    ->disabled(fn (string $operation, ?PurchaseRequest $record): bool => $operation === 'create' || ! self::canEditRequesterFields($record))
-                    ->dehydrated()
-                    ->live(),
-                TextInput::make('needed_at')
-                    ->label('Waktu Pengajuan')
-                    ->readOnly()
-                    ->disabled(fn (?PurchaseRequest $record): bool => ! self::canEditRequesterFields($record))
-                    ->dehydrated()
-                    ->default(fn () => now()->setTimezone(config('app.timezone', 'Asia/Jakarta'))->format('Y-m-d H:i:s'))
-                    ->extraAttributes([
-                        'wire:ignore' => true,
-                    ])
-                    ->extraInputAttributes([
-                        'x-data' => 'realtimeClock',
-                    ]),
                 Select::make('purchase_tipe')
                     ->label('Purchase Tipe')
-                    ->extraAttributes(fn (string $operation): array => $operation === 'create'
-                        ? ['class' => 'hidden']
-                        : [])
+                    ->visible(fn (string $operation): bool => $operation !== 'create')
+                    ->dehydratedWhenHidden()
                     ->disabled(fn (?PurchaseRequest $record): bool => ! self::canEditRequesterFields($record))
                     ->options(fn (?PurchaseRequest $record, Get $get): array => self::purchaseRequestTypeOptions(
                         $record,
@@ -369,16 +378,15 @@ class PurchaseRequestForm
                     ->columnSpanFull(),
 
                 Section::make('Lampiran')
-                    ->description('PDF landscape akan dipaskan ke F4 portrait. Gambar ditata maksimal empat file per halaman F4.')
+                    ->description('Berisi lampiran gambar dan PDF.')
                     ->collapsible()
-                    ->collapsed()
                     ->visible(fn (?PurchaseRequest $record): bool => $record === null
                         || self::canEditRequesterFields($record)
                         || filled($record->attachments))
                     ->schema([
                         FileUpload::make('image_attachments')
                             ->label('Lampiran Gambar')
-                            ->helperText('Unggah JPG atau PNG; maksimal 10 MB per file.')
+                            ->helperText('Unggah JPG atau PNG; maksimal 2 MB per file.')
                             ->multiple()
                             ->disk('local')
                             ->visibility('private')
@@ -402,7 +410,7 @@ class PurchaseRequestForm
                             ->disabled(fn (?PurchaseRequest $record): bool => ! self::canEditRequesterFields($record)),
                         FileUpload::make('pdf_attachments')
                             ->label('Lampiran Dokumen PDF')
-                            ->helperText('Unggah PDF; maksimal 10 MB per file.')
+                            ->helperText('Unggah PDF; maksimal 2 MB per file.')
                             ->multiple()
                             ->disk('local')
                             ->visibility('private')
@@ -424,20 +432,39 @@ class PurchaseRequestForm
                                 ),
                             )
                             ->disabled(fn (?PurchaseRequest $record): bool => ! self::canEditRequesterFields($record)),
-                        Select::make('purchase_plan_ids')
-                            ->label('Lampirkan PO / SO')
-                            ->helperText('Pilih PO atau SO yang Anda buat sendiri. Dokumen dan semua PDF lampiran item akan disertakan pada lampiran permintaan.')
-                            ->multiple()
-                            ->searchable()
-                            ->options(fn (Get $get): array => self::purchasePlanOptions(
-                                self::selectedCompany(null, $get),
-                            ))
+                        Hidden::make('purchase_plan_ids')
+                            ->default([])
                             ->visible(fn (string $operation): bool => $operation === 'create'),
+                    ])
+                    ->columnSpanFull(),
+
+                Section::make('Lampiran Referensi')
+                    ->description('Dokumen dari referensi item akan ditampilkan di sini')
+                    ->collapsible()
+                    ->visible(fn (string $operation): bool => $operation === 'create')
+                    ->schema([
+                        ViewField::make('reference_attachment_previews')
+                            ->hiddenLabel()
+                            ->dehydrated(false)
+                            ->view('filament.forms.components.purchase-request-reference-attachments')
+                            ->viewData(fn (Get $get): array => [
+                                'referenceAttachments' => self::referenceAttachmentRecords(
+                                    self::selectedCompany(null, $get),
+                                    $get('items'),
+                                ),
+                            ])
+                            ->columnSpanFull(),
                     ])
                     ->columnSpanFull(),
 
                 Repeater::make('items')
                     ->relationship()
+                    ->mutateRelationshipDataBeforeCreateUsing(
+                        static fn (array $data): array => self::normalizeRelationshipItemReference($data),
+                    )
+                    ->mutateRelationshipDataBeforeSaveUsing(
+                        static fn (array $data): array => self::normalizeRelationshipItemReference($data),
+                    )
                     ->label('Items')
                     ->extraAttributes(fn (string $operation): array => $operation === 'create'
                         ? ['class' => 'hidden']
@@ -459,17 +486,6 @@ class PurchaseRequestForm
                     )
                     ->live()
                     ->schema([
-                        Select::make('product_comparison_id')
-                            ->label('Import Selected Product Comparison')
-                            ->options(fn (Get $get): array => self::productComparisonOptions($get('../../company')))
-                            ->searchable()
-                            ->live()
-                            ->nullable()
-                            ->disabled(fn (?Model $record): bool => ! self::canEditRequesterFields($record))
-                            ->afterStateUpdated(function (mixed $state, Get $get, Set $set): void {
-                                self::fillItemFromProductComparison($state, $get, $set);
-                            })
-                            ->columnSpanFull(),
                         Grid::make(6)
                             ->schema([
                                 TextInput::make('item_required_name')
@@ -537,11 +553,26 @@ class PurchaseRequestForm
                                     ->dehydrated()
                                     ->columnSpan(1),
                                 Hidden::make('shipping_cost'),
-                                TextInput::make('reference')
-                                    ->label('Reference')
-                                    ->maxLength(255)
+                                Select::make('reference')
+                                    ->label('Referensi')
+                                    ->options(fn (Get $get): array => self::referenceOptions($get('../../company')))
+                                    ->multiple()
+                                    ->searchable()
+                                    ->preload()
+                                    ->formatStateUsing(static function (mixed $state): array {
+                                        $references = is_array($state)
+                                            ? array_values($state)
+                                            : array_values(array_filter(array_map('trim', explode(' — ', (string) $state))));
+
+                                        return array_map(
+                                            static fn (mixed $reference): mixed => is_string($reference)
+                                                && str_starts_with($reference, 'product-comparison:')
+                                                ? 'commercial-bid-tabulation:'.substr($reference, strlen('product-comparison:'))
+                                                : $reference,
+                                            $references,
+                                        );
+                                    })
                                     ->disabled(fn (?Model $record): bool => ! self::canEditRequesterFields($record))
-                                    ->key(fn (Get $get): string => 'reference-'.($get('product_comparison_id') ?? 'none'))
                                     ->columnSpanFull(),
                             ]),
                         Textarea::make('description')
@@ -1298,10 +1329,231 @@ class PurchaseRequestForm
                         : ($setting?->formatPurchaseRequestNumber() ?? 'Belum diatur'),
                 ],
             ],
-            'productComparisonData' => self::productComparisonData($company),
-            'productComparisonOptions' => self::productComparisonOptions($company),
+            'referenceOptions' => self::referenceOptions($company),
             'purchaseTypeOptions' => self::purchaseRequestTypeOptions($record, $get),
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public static function normalizeItemReferences(array $data): array
+    {
+        foreach ($data['items'] ?? [] as $key => $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+
+            $references = $item['reference'] ?? [];
+
+            if (is_array($references)) {
+                $data['items'][$key]['reference'] = self::normalizeReferenceState($references);
+            }
+        }
+
+        return $data;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private static function normalizeRelationshipItemReference(array $data): array
+    {
+        if (array_key_exists('reference', $data)) {
+            $data['reference'] = self::normalizeReferenceState($data['reference']);
+        }
+
+        return $data;
+    }
+
+    private static function normalizeReferenceState(mixed $state): ?string
+    {
+        if (is_string($state)) {
+            return $state;
+        }
+
+        if (! is_array($state)) {
+            return null;
+        }
+
+        $references = array_values(array_filter(
+            array_map(static fn (mixed $reference): string => is_string($reference) ? trim($reference) : '', $state),
+            static fn (string $reference): bool => $reference !== '',
+        ));
+
+        return $references === [] ? null : implode(' — ', $references);
+    }
+
+    /**
+     * @return array<int, array{key: string, type: string, label: string, record: Model}>
+     */
+    private static function referenceAttachmentRecords(mixed $company, mixed $items): array
+    {
+        if (! in_array($company, ['lbi', 'lba'], true) || ! is_array($items)) {
+            return [];
+        }
+
+        $selectedByType = [];
+
+        foreach ($items as $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+
+            $itemReferences = $item['reference'] ?? [];
+            $itemReferences = is_array($itemReferences)
+                ? $itemReferences
+                : (is_string($itemReferences) ? explode(' — ', $itemReferences) : []);
+
+            foreach ($itemReferences as $selectedReference) {
+                if (! is_string($selectedReference) || ! str_contains($selectedReference, ':')) {
+                    continue;
+                }
+
+                [$type, $id] = explode(':', $selectedReference, 2);
+
+                if ($type === 'product-comparison') {
+                    $type = 'commercial-bid-tabulation';
+                }
+
+                if (! in_array($type, ['ship-certificate', 'inspection-report', 'commercial-bid-tabulation', 'purchase-plan', 'petty-cash'], true)
+                    || ! ctype_digit($id)
+                    || (int) $id < 1) {
+                    continue;
+                }
+
+                $selectedByType[$type][$selectedReference] = (int) $id;
+            }
+        }
+
+        $recordsByType = [];
+
+        if (isset($selectedByType['ship-certificate'])) {
+            $recordsByType['ship-certificate'] = ShipCertificate::query()
+                ->where('company', $company)
+                ->whereIn('id', array_values($selectedByType['ship-certificate']))
+                ->get()
+                ->keyBy(fn (ShipCertificate $record): int => (int) $record->getKey());
+        }
+
+        if (isset($selectedByType['inspection-report'])) {
+            $recordsByType['inspection-report'] = InspectionReport::query()
+                ->whereIn('id', array_values($selectedByType['inspection-report']))
+                ->get()
+                ->keyBy(fn (InspectionReport $record): int => (int) $record->getKey());
+        }
+
+        if (isset($selectedByType['commercial-bid-tabulation'])) {
+            $recordsByType['commercial-bid-tabulation'] = CommercialBidTabulation::query()
+                ->where('company', $company)
+                ->whereIn('id', array_values($selectedByType['commercial-bid-tabulation']))
+                ->with('purchasePlanItem.purchasePlan')
+                ->get()
+                ->keyBy(fn (CommercialBidTabulation $record): int => (int) $record->getKey());
+        }
+
+        if (isset($selectedByType['purchase-plan'])) {
+            $recordsByType['purchase-plan'] = PurchasePlan::query()
+                ->where('company', $company)
+                ->whereIn('id', array_values($selectedByType['purchase-plan']))
+                ->with(['items', 'presidentDirectorSignedBy', 'rejectedBy'])
+                ->get()
+                ->keyBy(fn (PurchasePlan $record): int => (int) $record->getKey());
+        }
+
+        if (isset($selectedByType['petty-cash'])) {
+            $recordsByType['petty-cash'] = PettyCash::query()
+                ->whereIn('id', array_values($selectedByType['petty-cash']))
+                ->get()
+                ->keyBy(fn (PettyCash $record): int => (int) $record->getKey());
+        }
+
+        $attachments = [];
+
+        foreach ($selectedByType as $type => $references) {
+            foreach ($references as $key => $id) {
+                $record = $recordsByType[$type]->get($id) ?? null;
+
+                if (! $record instanceof Model) {
+                    continue;
+                }
+
+                $attachments[] = [
+                    'key' => $key,
+                    'type' => $type,
+                    'label' => self::referenceAttachmentLabel($type, $record, $key),
+                    'record' => $record,
+                ];
+            }
+        }
+
+        return $attachments;
+    }
+
+    private static function referenceAttachmentLabel(string $type, Model $record, string $fallback): string
+    {
+        return match (true) {
+            $type === 'ship-certificate' && $record instanceof ShipCertificate => 'Sertifikat Kapal — '.$record->ship_name.' — '.$record->ship_type,
+            $type === 'inspection-report' && $record instanceof InspectionReport => 'Laporan Inspeksi — '.($record->inspection_number ?: '#'.$record->getKey()).' — '.($record->title ?: '-'),
+            $type === 'commercial-bid-tabulation' && $record instanceof CommercialBidTabulation => 'Commercial Bid Tabulation — '.($record->title ?: '#'.$record->getKey()),
+            $type === 'purchase-plan' && $record instanceof PurchasePlan => 'Purchase / Service Order — '.($record->order_number ?: '#'.$record->getKey()).' — '.($record->purchase_item_name ?: '-'),
+            $type === 'petty-cash' && $record instanceof PettyCash => 'Kas Kecil — #'.($record->number ?: $record->getKey()).' — '.($record->description ?: '-'),
+            default => $fallback,
+        };
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private static function referenceOptions(mixed $company): array
+    {
+        $options = [];
+
+        if (! in_array($company, ['lbi', 'lba'], true)) {
+            return $options;
+        }
+
+        ShipCertificate::query()
+            ->where('company', $company)
+            ->latest('id')
+            ->get()
+            ->each(function (ShipCertificate $certificate) use (&$options): void {
+                $options['ship-certificate:'.$certificate->getKey()] = 'Sertifikat Kapal — '.$certificate->ship_name.' — '.$certificate->ship_type;
+            });
+
+        InspectionReport::query()
+            ->latest('id')
+            ->get()
+            ->each(function (InspectionReport $report) use (&$options): void {
+                $options['inspection-report:'.$report->getKey()] = 'Laporan Inspeksi — '.($report->inspection_number ?: '#'.$report->getKey()).' — '.($report->title ?: '-');
+            });
+
+        CommercialBidTabulation::query()
+            ->where('company', $company)
+            ->latest('id')
+            ->get()
+            ->each(function (CommercialBidTabulation $commercialBidTabulation) use (&$options): void {
+                $options['commercial-bid-tabulation:'.$commercialBidTabulation->getKey()] = 'Commercial Bid Tabulation — '.($commercialBidTabulation->title ?: '#'.$commercialBidTabulation->getKey());
+            });
+
+        PurchasePlan::query()
+            ->where('company', $company)
+            ->latest('id')
+            ->get()
+            ->each(function (PurchasePlan $plan) use (&$options): void {
+                $options['purchase-plan:'.$plan->getKey()] = 'Purchase / Service Order — '.($plan->order_number ?: '#'.$plan->getKey()).' — '.($plan->purchase_item_name ?: '-');
+            });
+
+        PettyCash::query()
+            ->latest('id')
+            ->get()
+            ->each(function (PettyCash $pettyCash) use (&$options): void {
+                $options['petty-cash:'.$pettyCash->getKey()] = 'Kas Kecil — #'.($pettyCash->number ?: $pettyCash->getKey()).' — '.($pettyCash->description ?: '-');
+            });
+
+        return $options;
     }
 
     /**
@@ -1336,22 +1588,22 @@ class PurchaseRequestForm
     /**
      * @return array<int, array<string, mixed>>
      */
-    private static function productComparisonData(mixed $company): array
+    private static function commercialBidTabulationData(mixed $company): array
     {
         if (! in_array($company, ['lbi', 'lba'], true)) {
             return [];
         }
 
-        return ProductComparison::query()
+        return CommercialBidTabulation::query()
             ->where('company', $company)
             ->with('purchasePlanItem.purchasePlan')
             ->latest('id')
             ->get()
-            ->filter(fn (ProductComparison $comparison): bool => $comparison->isReadyForPurchaseRequest())
-            ->mapWithKeys(function (ProductComparison $comparison): array {
-                $state = self::purchaseRequestComparisonState($comparison);
+            ->filter(fn (CommercialBidTabulation $commercialBidTabulation): bool => $commercialBidTabulation->isReadyForPurchaseRequest())
+            ->mapWithKeys(function (CommercialBidTabulation $commercialBidTabulation): array {
+                $state = self::purchaseRequestCommercialBidTabulationState($commercialBidTabulation);
 
-                return $state === null ? [] : [$comparison->getKey() => $state];
+                return $state === null ? [] : [$commercialBidTabulation->getKey() => $state];
             })
             ->all();
     }
@@ -1359,10 +1611,10 @@ class PurchaseRequestForm
     /**
      * @return array<string, mixed>|null
      */
-    private static function purchaseRequestComparisonState(ProductComparison $comparison): ?array
+    private static function purchaseRequestCommercialBidTabulationState(CommercialBidTabulation $commercialBidTabulation): ?array
     {
-        $selectedOffer = $comparison->selectedOffer();
-        $purchasePlanItem = $comparison->purchasePlanItem;
+        $selectedOffer = $commercialBidTabulation->selectedOffer();
+        $purchasePlanItem = $commercialBidTabulation->purchasePlanItem;
 
         if ($selectedOffer === null || $purchasePlanItem === null) {
             return null;
@@ -1382,7 +1634,7 @@ class PurchaseRequestForm
             'shipping_cost' => $shippingCost,
             'tax_amount' => $taxAmount,
             'reference' => implode(' — ', array_filter([
-                $comparison->title,
+                $commercialBidTabulation->title,
                 filled($selectedOffer['quote_number'] ?? null) ? 'Quote '.$selectedOffer['quote_number'] : null,
             ])),
             'total_cost' => PurchaseRequestItem::calculateTotalCost([
@@ -1398,69 +1650,41 @@ class PurchaseRequestForm
     /**
      * @return array<int, string>
      */
-    private static function productComparisonOptions(mixed $company): array
+    private static function commercialBidTabulationOptions(mixed $company): array
     {
         if (! in_array($company, ['lbi', 'lba'], true)) {
             return [];
         }
 
-        return ProductComparison::query()
+        return CommercialBidTabulation::query()
             ->where('company', $company)
             ->with('purchasePlanItem.purchasePlan')
             ->latest('id')
             ->get()
-            ->filter(fn (ProductComparison $comparison): bool => $comparison->isReadyForPurchaseRequest())
-            ->mapWithKeys(function (ProductComparison $comparison): array {
-                $selectedOffer = $comparison->selectedOffer();
-                $purchasePlanItem = $comparison->purchasePlanItem;
+            ->filter(fn (CommercialBidTabulation $commercialBidTabulation): bool => $commercialBidTabulation->isReadyForPurchaseRequest())
+            ->mapWithKeys(function (CommercialBidTabulation $commercialBidTabulation): array {
+                $selectedOffer = $commercialBidTabulation->selectedOffer();
+                $purchasePlanItem = $commercialBidTabulation->purchasePlanItem;
 
                 if ($selectedOffer === null || $purchasePlanItem === null) {
                     return [];
                 }
 
                 $label = implode(' — ', array_filter([
-                    $comparison->title,
+                    $commercialBidTabulation->title,
                     $purchasePlanItem->item_name,
                     $selectedOffer['supplier_name'] ?? null,
                     filled($selectedOffer['quote_number'] ?? null) ? 'Quote '.$selectedOffer['quote_number'] : null,
                 ]));
 
-                return [$comparison->getKey() => $label];
+                return [$commercialBidTabulation->getKey() => $label];
             })
             ->all();
     }
 
-    /**
-     * @return array<int, string>
-     */
-    private static function purchasePlanOptions(string $company): array
+    private static function fillItemFromCommercialBidTabulation(mixed $commercialBidTabulationId, Get $get, Set $set): void
     {
-        $user = Auth::user();
-
-        if ($user === null || ! $user->canCreatePurchaseRequestsFor($company)) {
-            return [];
-        }
-
-        return PurchasePlan::query()
-            ->where('company', $company)
-            ->where('created_by', $user->getKey())
-            ->whereIn('document_type', ['purchase_order', 'service_order'])
-            ->latest('order_date')
-            ->latest('id')
-            ->get(['id', 'document_type', 'order_number', 'purchase_item_name'])
-            ->mapWithKeys(fn (PurchasePlan $purchasePlan): array => [
-                $purchasePlan->getKey() => implode(' — ', array_filter([
-                    $purchasePlan->document_type === 'service_order' ? 'SO' : 'PO',
-                    $purchasePlan->order_number,
-                    $purchasePlan->purchase_item_name,
-                ])),
-            ])
-            ->all();
-    }
-
-    private static function fillItemFromProductComparison(mixed $comparisonId, Get $get, Set $set): void
-    {
-        if (! is_numeric($comparisonId)) {
+        if (! is_numeric($commercialBidTabulationId)) {
             return;
         }
 
@@ -1470,16 +1694,16 @@ class PurchaseRequestForm
             return;
         }
 
-        $comparison = ProductComparison::query()
+        $commercialBidTabulation = CommercialBidTabulation::query()
             ->where('company', $company)
             ->with('purchasePlanItem.purchasePlan')
-            ->find((int) $comparisonId);
+            ->find((int) $commercialBidTabulationId);
 
-        if ($comparison === null || ! $comparison->isReadyForPurchaseRequest()) {
+        if ($commercialBidTabulation === null || ! $commercialBidTabulation->isReadyForPurchaseRequest()) {
             return;
         }
 
-        $state = self::purchaseRequestComparisonState($comparison);
+        $state = self::purchaseRequestCommercialBidTabulationState($commercialBidTabulation);
 
         if ($state === null) {
             return;
